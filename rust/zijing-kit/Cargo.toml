@@ -1,0 +1,22 @@
+[package]
+name = "zijing-kit"
+version = "1.0.0"
+edition = "2021"
+license = "MIT"
+description = "字景 for any app: pages of whole dots, drawn in Rust, shown nearest-neighbour"
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+meowpuut-vista = { path = "engine" }
+ab_glyph = "0.2.33"
+
+[dev-dependencies]
+png = { version = "0.18.1", default-features = false }
+
+[workspace]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1

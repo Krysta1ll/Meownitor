@@ -1,0 +1,5 @@
+module CMeownitor {
+    header "meownitor_core.h"
+    header "bar_curtain.h"
+    export *
+}

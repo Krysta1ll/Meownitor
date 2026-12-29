@@ -1,0 +1,36 @@
+[package]
+name = "meownitor_core"
+version = "2.0.0"
+edition = "2021"
+description = "What Meownitor measures and reckons: programs, caches, the cloud ledger; and the scenes that show it"
+
+[lib]
+name = "meownitor_core"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# linked in here so that the app has one Rust library, not two with a runtime each
+meownitor-scene = { path = "../meownitor-scene" }
+ureq = { version = "2.12", default-features = false, features = ["native-tls", "json"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "abort"
+
+[profile.release.package.meownitor-scene]
+opt-level = 3
+
+[profile.release.package.zijing-kit]
+opt-level = 3
+
+[profile.release.package.meowpuut-vista]
+opt-level = 3
+
+[profile.release.package.ab_glyph]
+opt-level = 3

@@ -1,0 +1,69 @@
+{
+  "kinds": [
+    { "id": "folder", "name": "資料夾" },
+    { "id": "rust", "name": "Rust" },
+    { "id": "swift", "name": "Swift" },
+    { "id": "android", "name": "Android" },
+    { "id": "node", "name": "Node" },
+    { "id": "cache", "name": "快取" },
+    { "id": "trash", "name": "垃圾桶" }
+  ],
+  "places": [
+    { "name": "下載", "path": "~/Downloads", "kind": "folder", "look": true },
+    { "name": "影片", "path": "~/Movies", "kind": "folder", "look": true },
+    { "name": "圖片", "path": "~/Pictures", "kind": "folder", "look": true },
+    { "name": "音樂", "path": "~/Music", "kind": "folder", "look": true },
+    { "name": "桌面", "path": "~/Desktop", "kind": "folder", "look": true },
+    { "name": "文件", "path": "~/Documents", "kind": "folder", "look": true },
+    { "name": "垃圾桶", "path": "~/.Trash", "kind": "trash", "look": true },
+    { "name": "Xcode DerivedData", "path": "~/Library/Developer/Xcode/DerivedData", "kind": "swift" },
+    { "name": "Xcode 封存", "path": "~/Library/Developer/Xcode/Archives", "kind": "swift", "look": true },
+    { "name": "模擬器", "path": "~/Library/Developer/CoreSimulator/Devices", "kind": "swift", "look": true },
+    { "name": "Homebrew", "path": "~/Library/Caches/Homebrew", "kind": "cache" },
+    { "name": "Google Chrome", "path": "~/Library/Caches/Google/Chrome", "kind": "cache" },
+    { "name": "Safari", "path": "~/Library/Caches/com.apple.Safari", "kind": "cache" },
+    { "name": "Spotify", "path": "~/Library/Caches/com.spotify.client", "kind": "cache" },
+    { "name": "npm", "path": "~/.npm/_cacache", "kind": "node" },
+    { "name": "pnpm", "path": "~/Library/pnpm/store", "kind": "node", "look": true },
+    { "name": "pip", "path": "~/Library/Caches/pip", "kind": "cache" },
+    { "name": "uv", "path": "~/.cache/uv", "kind": "cache" },
+    { "name": "Cargo", "path": "~/.cargo/registry/cache", "kind": "rust" },
+    { "name": "Gradle", "path": "~/.gradle/caches", "kind": "android" }
+  ],
+  "projects": {
+    "roots": ["~/Developer", "~/Projects", "~/Code", "~/src", "~/repos", "~/Documents/*"],
+    "deep": 4,
+    "skip": [".git", ".tmp.driveupload", ".DS_Store"],
+    "enter": [".worktrees"],
+    "builds": [
+      { "folder": "target", "kind": "rust", "beside": ["Cargo.toml"] },
+      { "folder": ".build", "kind": "swift", "beside": ["Package.swift"], "unless": ["vm", ".plist", ".swift"] },
+      { "folder": "build", "kind": "android", "beside": ["build.gradle", "build.gradle.kts"], "only": true },
+      { "folder": "node_modules", "kind": "node", "beside": ["package.json"] }
+    ]
+  },
+  "apps": ["/Applications", "~/Applications"],
+  "leftovers": [
+    { "path": "~/Library/Application Support", "kind": "資料", "by_name": true },
+    { "path": "~/Library/Caches", "kind": "快取", "by_name": true },
+    { "path": "~/Library/Preferences", "kind": "設定" },
+    { "path": "~/Library/Preferences/ByHost", "kind": "設定" },
+    { "path": "~/Library/Containers", "kind": "容器", "by_name": true },
+    { "path": "~/Library/Group Containers", "kind": "容器", "by_name": true },
+    { "path": "~/Library/Saved Application State", "kind": "視窗", "by_name": true },
+    { "path": "~/Library/HTTPStorages", "kind": "網路", "by_name": true },
+    { "path": "~/Library/WebKit", "kind": "網路", "by_name": true },
+    { "path": "~/Library/Cookies", "kind": "網路" },
+    { "path": "~/Library/Logs", "kind": "紀錄", "by_name": true },
+    { "path": "~/Library/LaunchAgents", "kind": "自動啟動" }
+  ],
+  "marks": [
+    { "name": "個人", "path": "~" },
+    { "name": "桌面", "path": "~/Desktop" },
+    { "name": "下載", "path": "~/Downloads" },
+    { "name": "文件", "path": "~/Documents" },
+    { "name": "", "path": "~/Library/CloudStorage/*" },
+    { "name": "應用程式", "path": "/Applications" }
+  ],
+  "quiet_programs": ["com.apple."]
+}

@@ -1,0 +1,7 @@
+.build/
+dist/
+rust/**/target/
+.DS_Store
+.env*
+*.json.key
+.tmp/
