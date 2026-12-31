@@ -27,7 +27,7 @@ pub enum Place {
 impl Place {
     /// What can be walked to, in the order of ⌘1 to ⌘9.
     pub const WALK: [(Self, &'static str, &'static str); 9] = [
-        (Self::View, "view", "總覽"), (Self::Field, "field", "程式"), (Self::Stall, "stall", "帳單"), (Self::Store, "store", "快取"), (Self::Pier, "pier", "卸載"),
+        (Self::View, "view", "總覽"), (Self::Field, "field", "程式"), (Self::Stall, "stall", "帳單"), (Self::Store, "store", "清理"), (Self::Pier, "pier", "卸載"),
         (Self::House, "house", "Finder"), (Self::Station, "station", "Dock"), (Self::Line, "line", "選單列"), (Self::Tower, "tower", "提醒"),
     ];
 }
@@ -87,11 +87,14 @@ told!(
         sums: Vec<Line>, alerts: Vec<Line>, days: Vec<Day>, day_most: String, projects: Vec<Share>, kinds: Vec<String>, kind: usize, services: Vec<Service>,
         fresh: Vec<Line>, fresh_sum: String, grants: Vec<Grant>, rules: Vec<Rule>,
         busy: String, found: String, tables: Vec<Line>, rows: Vec<Row>, options: Vec<Row>, changed: bool });
-told!(Sack { name: String, path: String, word: String, hue: usize, size: u64, locked: bool });
 told!(
-    /// What could be thrown out. `picked` is one of `items`, counted from 1; `loose` is how much of all may go at once, `only`
-    /// whether nothing else is shown.
-    Store { items: Vec<Sack>, scanning: bool, scanned: String, picked: usize, only: bool, loose: u64, loose_count: usize });
+    /// `on`: it is ticked. `kept`: never to go. `after`: what it means when it is gone, or why it cannot go now.
+    Sack { name: String, path: String, word: String, hue: usize, size: u64, locked: bool, on: bool, kept: bool, busy: String, after: String, age: String });
+told!(Shelf { id: String, name: String, size: u64 });
+told!(
+    /// What can be cleaned away. `picked` is one of `items`, counted from 1; `chosen` is how much is ticked, `trashed` what lies in
+    /// the trash from here, `freed` what has gone for good so far.
+    Store { items: Vec<Sack>, scanning: bool, scanned: String, picked: usize, tabs: Vec<Shelf>, tab: String, chosen: u64, chosen_count: usize, working: String, trashed: u64, freed: u64 });
 told!(App { id: String, name: String, version: String, size: u64 });
 told!(Cargo { id: String, name: String, path: String, kind: String, size: u64, on: bool, main: bool });
 told!(Pier { by_size: bool, apps: Vec<App>, loading: bool, blind: bool, picked: Option<App>, about: String, cargo: Vec<Cargo>, scanning: bool });

@@ -401,9 +401,27 @@ public enum RustCoreBridge {
     /// The person's own list of places; its parts stand in for those of the built-in one.
     public static var catalogPath: String { defaultDataDir + "/catalog.json" }
 
-    /// What there is that may be large, not yet measured.
-    public static func findLarge() throws -> [CacheItem] {
-        try consumeRustJSON(NSHomeDirectory().withCString { h in catalogPath.withCString { meow_core_find_json(h, $0) } }, as: [CacheItem].self)
+    private static func json(_ v: some Encodable) -> String { (try? JSONEncoder().encode(v)).map { String(decoding: $0, as: UTF8.self) } ?? "null" }
+
+    struct Installed: Encodable { var id: String, name: String, also: [String] }
+
+    /// What can be cleaned away, not yet measured.
+    static func findJunk(_ apps: [Installed], home: String = NSHomeDirectory()) throws -> [JunkItem] {
+        try consumeRustJSON(home.withCString { h in catalogPath.withCString { c in json(apps).withCString { meow_core_find_json(h, c, $0) } } }, as: [JunkItem].self)
+    }
+    /// How much they take together, and when a file in them was last written.
+    static func measure(_ paths: [String]) -> (bytes: UInt64, newest: Double) {
+        var newest = 0.0
+        let bytes = json(paths).withCString { meow_core_measure($0, &newest) }
+        return (bytes, newest)
+    }
+    /// For each, a program that is at work in it.
+    static func holders(_ paths: [String]) throws -> [String?] {
+        try consumeRustJSON(json(paths).withCString { meow_core_holders_json($0) }, as: [String?].self)
+    }
+    /// For each, why it must not go.
+    static func refusals(_ paths: [String], home: String = NSHomeDirectory()) throws -> [String?] {
+        try consumeRustJSON(home.withCString { h in catalogPath.withCString { c in json(paths).withCString { meow_core_may_not_go_json(h, c, $0) } } }, as: [String?].self)
     }
 
     public static func catalog() throws -> Catalog {
@@ -523,8 +541,9 @@ public enum RustCoreBridge {
 
 /// Which places are looked at (`rust/meownitor-core/data/catalog.json`).
 public struct Catalog: Codable, Sendable {
-    public struct Kind: Codable, Sendable { public var id: String, name: String }
+    public struct Kind: Codable, Sendable { public var id: String, name: String, group: String }
     public struct Place: Codable, Sendable { public var name: String, path: String, kind: String, look: Bool, by_name: Bool }
+    public var groups: [Kind]
     public var kinds: [Kind]
     public var apps: [String]
     public var leftovers: [Place]
@@ -532,7 +551,7 @@ public struct Catalog: Codable, Sendable {
     public var quiet_programs: [String]
 
     /// The built-in one if the person's own cannot be read.
-    public static func load() -> Catalog { (try? RustCoreBridge.catalog()) ?? Catalog(kinds: [], apps: [], leftovers: [], marks: [], quiet_programs: []) }
+    public static func load() -> Catalog { (try? RustCoreBridge.catalog()) ?? Catalog(groups: [], kinds: [], apps: [], leftovers: [], marks: [], quiet_programs: []) }
 
     /// `~` is the home; `/*` at the end stands for every folder in it.
     public static func expand(_ path: String) -> [String] {

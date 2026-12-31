@@ -1,5 +1,5 @@
-//! 快取: a storehouse. The bin shows how full the disk is; what programs left behind stands in sacks on the shelves, as big as it is.
-//! One is taken down, looked at, and thrown out through the door.
+//! 清理: a storehouse. The bin shows how full the disk is; what can go stands in sacks on the shelves, as big as it is, with a tick
+//! on those that will. One is taken down, looked at, and all that are ticked go out through the door.
 
 use super::field::tail;
 use super::things::{sack, GRAIN};
@@ -25,7 +25,7 @@ pub fn paint(s: &mut Stage, now: &mut Now) {
     let disk = &told.disks.get(which).cloned().unwrap_or_default();
     let floor = h - 74;
     let bin = Rect::new(40, 156, 144, floor - 156 + 8);
-    let racks = Rect::new(222, 96, w - 222 - 262, ((floor - 96) / DECK).max(2) * DECK);
+    let racks = Rect::new(222, 126, w - 222 - 262, ((floor - 120) / DECK).max(2) * DECK);
     let door = Rect::new(w - 214, floor - 262, 176, 268);
 
     boards(&mut s.p, Rect::new(0, 0, w, floor), 20, true, [0x96_6E_52, 0xAC_84_66, 0x7C_58_42, 0x50_38_2E]);
@@ -59,7 +59,7 @@ pub fn paint(s: &mut Stage, now: &mut Now) {
     shelves(&mut s.p, racks);
     // sacks that wait at the door, the cats at work
     trash(&mut s.p, door.x + 118, floor + 34);
-    let busy = st.scanning;
+    let busy = st.scanning || !st.working.is_empty();
     let with = Wear { hold: Some(Hold::Lantern), ..Wear::default() };
     let pace = if busy { ((now.t * 0.7).sin() * 120.0) as i32 } else { 0 };
     shadow(&mut s.p, racks.x + 120 + pace, h - 22, 28, 6);
@@ -88,7 +88,7 @@ pub fn paint(s: &mut Stage, now: &mut Now) {
         }
     });
     if n == 0 {
-        s.say_in(if st.scanning { "正在翻找" } else { "很乾淨" }, Rect::new(racks.x, racks.y + 20, racks.w, 60), 0xF6_EC_DA, 2);
+        s.say_in(if st.scanning { "正在翻找" } else { "這裡很乾淨" }, Rect::new(racks.x, racks.y + 20, racks.w, 60), 0xF6_EC_DA, 2);
     }
 
     // boards
@@ -110,20 +110,49 @@ pub fn paint(s: &mut Stage, now: &mut Now) {
             s.p.sprite(rows, q.x + 9, q.y + 7, 2, &[(b'a', if t.over { s.c.red } else { s.c.ink })]);
         }
     }
+    // what stands on which shelf
+    let n_tabs = st.tabs.len() as i32;
+    if n_tabs > 1 {
+        let each = even((racks.w + 8) / n_tabs).min(108);
+        for (i, t) in (0..).zip(&st.tabs) {
+            let q = Rect::new(racks.x - 8 + i * each, 78, each - 4, 34);
+            let here = t.id == st.tab;
+            let o = s.spot(format!("store:tab:{}", t.id), Kind::Button, q, t.name.clone(), bytes(t.size));
+            let k = s.c;
+            s.p.plate(q, if here { k.red } else { k.card }, k.line);
+            let name = s.fit(&t.name, q.w - 4, 1);
+            s.say_in(&name, Rect::new(q.x, q.y + 1, q.w, 18), if here { k.on_red } else if o.over { k.red_pen } else { k.ink }, 1);
+            let much = s.fit(&bytes(t.size), q.w - 4, 1);
+            s.say_in(&much, Rect::new(q.x, q.y + 15, q.w, 18), if here { k.on_red } else { k.mute }, 1);
+        }
+    }
+
     let b = Rect::new(door.x - 10, 84, 196, 44);
     for x in [b.x + 20, b.x + b.w - 22] { s.p.rect(x, 72, 2, 14, c.c[3]); }
     plank(s, b);
-    let end = s.say("可以丟", b.x + 14, b.y + 16, c.small, 1);
-    s.say(&bytes(st.loose), end + 10, b.y + 9, c.red, 2);
+    let end = s.say("勾了", b.x + 14, b.y + 16, c.small, 1);
+    s.say(&bytes(st.chosen), end + 10, b.y + 9, c.red, 2);
     let light = 0xF6_EC_DA;
-    s.say("只看可以丟的", door.x - 4, 145, light, 1);
-    crate::props::toggle(s, "store:only", door.x + 146, 141, st.only, "只看可以丟的");
-    if st.loose_count > 0 { button(s, "store:all", Rect::new(door.x - 10, 174, 196, 34), &format!("{} 件全部丟掉", st.loose_count), true); }
-    button(s, "store:scan", Rect::new(door.x - 10, 218, 92, 32), if st.scanning { "翻找中" } else { "重新掃描" }, false);
-    let small = if st.scanning && n > 0 { format!("{n} 件了") } else { s.fit(&st.scanned, 96, 1) };
-    s.say(&small, door.x + 92, 227, light, 1);
+    let x = door.x - 10;
+    if st.working.is_empty() {
+        if st.chosen_count > 0 { button(s, "store:go", Rect::new(x, 136, 196, 36), &format!("清掉 {} 件", st.chosen_count), true); } else { s.say_in(if st.scanning { "邊找邊勾好建議的" } else { "還沒勾東西" }, Rect::new(x, 136, 196, 36), light, 1); }
+    } else {
+        let word = s.fit(&st.working, 180, 1);
+        s.say_in(&word, Rect::new(x, 136, 196, 36), light, 1);
+    }
+    button(s, "store:suggest", Rect::new(x, 180, 94, 30), "勾建議的", false);
+    button(s, "store:none", Rect::new(x + 102, 180, 94, 30), "都不勾", false);
+    button(s, "store:scan", Rect::new(x, 218, 94, 30), if st.scanning { "翻找中" } else { "重新掃描" }, false);
+    let small = if st.scanning && n > 0 { format!("{n} 件了") } else { s.fit(&st.scanned, 90, 1) };
+    s.say(&small, x + 106, 226, light, 1);
+    if st.trashed > 0 {
+        s.say(&format!("垃圾桶裡有清掉的 {}", bytes(st.trashed)), x + 2, 262, light, 1);
+        button(s, "store:back", Rect::new(x, 282, 94, 30), "放回去", false);
+        button(s, "store:forget", Rect::new(x + 102, 282, 94, 30), "永久刪除", false);
+    }
+    if st.freed > 0 { s.say(&format!("到現在多出 {}", bytes(st.freed)), x + 2, if st.trashed > 0 { 320 } else { 262 }, light, 1); }
     back_hung(s, w - 160, 28, 0);
-    if let Some(it) = st.picked.checked_sub(1).and_then(|i| st.items.get(i)) { tag(s, it, Rect::new(door.x - 26, floor - 226, 216, 238)); }
+    if let Some(it) = st.picked.checked_sub(1).and_then(|i| st.items.get(i)) { tag(s, it, Rect::new(door.x - 26, floor - 314, 216, 326)); }
 }
 
 /// One sack over its tag; what must not be thrown out unseen is in a locked box.
@@ -151,6 +180,19 @@ fn thing(s: &mut Stage, k: usize, it: &Sack, at: Rect, picked: bool, most: u64) 
         let word = it.word.as_str();
         if s.t.width(word, 1) + 8 < r * 2 { s.say_in(word, Rect::new(x - r, foot - r * 4 / 5 - 6, r * 2, 14), 0x3A_24_1C, 1); }
     }
+    // the tick: on what will go; none where nothing can
+    if !it.locked && !it.kept && it.busy.is_empty() {
+        let q = Rect::new(at.x + at.w - 32, at.y + 6, 24, 24);
+        let o = s.spot(format!("sack:{k}:tick"), Kind::Button, q, format!("勾{}", it.name), if it.on { "勾了" } else { "沒勾" });
+        s.p.plate(q, if it.on { c.red } else { c.card }, c.line);
+        if it.on { s.p.sprite(&["......a", ".....aa", "a...aa.", "aa.aa..", ".aaa...", "..a...."], q.x + 5, q.y + 6, 2, &[(b'a', c.on_red)]); } else if o.over { s.p.rect(q.x + 8, q.y + 8, 8, 8, c.red); }
+    } else if !it.locked {
+        // somebody is at it, or it is to stay
+        let word = if it.kept { "留著" } else { "使用中" };
+        let q = Rect::new(even(at.x + at.w - s.t.width(word, 1) - 16), at.y + 8, even(s.t.width(word, 1) + 12), 20);
+        s.p.plate(q, c.card, c.line);
+        s.say_in(word, q, c.mute, 1);
+    }
     // the tag on the edge of the board
     let r = Rect::new(at.x + 4, at.y + 88, at.w - 8, 38);
     s.p.plate(r, if picked { c.red } else { c.card }, c.line);
@@ -165,32 +207,40 @@ fn thing(s: &mut Stage, k: usize, it: &Sack, at: Rect, picked: bool, most: u64) 
 /// What has been taken down.
 fn tag(s: &mut Stage, it: &Sack, r: Rect) {
     let c = s.c;
-    s.spot("paper", Kind::Text, r, it.name.clone(), it.path.clone());
+    s.spot("paper", Kind::Text, r, it.name.clone(), format!("{} {} {}", it.path, it.age, it.after).trim().to_owned());
     Ui { p: &mut s.p, t: s.t, c }.card(r);
     s.p.rect(r.x + r.w / 2 - 4, r.y - 4, 8, 8, c.line);
     s.p.rect(r.x + r.w / 2 - 2, r.y - 2, 4, 4, c.red);
     let shut = Rect::new(r.x + r.w - 30, r.y + 8, 22, 22);
-    s.spot("sack:0:off", Kind::Button, shut, "放回去", "");
+    s.spot("sack:0:off", Kind::Button, shut, "放回架上", "");
     s.p.sprite(&crate::props::CROSS, shut.x + 6, shut.y + 6, 2, &[(b'a', c.mute)]);
-    s.say(&it.word, r.x + 16, r.y + 14, c.mute, 1);
-    let name = s.fit(&it.name, r.w - 32, 1);
+    let wide = r.w - 32;
+    let e = s.say(&it.word, r.x + 16, r.y + 14, c.mute, 1);
+    let age = s.fit(&it.age, shut.x - e - 14, 1);
+    s.say(&age, e + 10, r.y + 14, c.mute, 1);
+    let name = s.fit(&it.name, wide, 1);
     s.say(&name, r.x + 16, r.y + 34, c.ink, 1);
-    s.say(&bytes(it.size), r.x + 16, r.y + 54, c.ink, 2);
+    s.say(&bytes(it.size), r.x + 16, r.y + 52, c.ink, 2);
     let mut rest = it.path.as_str();
-    for i in 0..3 {
+    for i in 0..2 {
         if rest.is_empty() { break; }
-        if i == 2 { let last = tail(s, rest, r.w - 32); s.say(&last, r.x + 16, r.y + 88 + i * 16, c.mute, 1); break; }
+        if i == 1 { let last = tail(s, rest, wide); s.say(&last, r.x + 16, r.y + 84 + i * 16, c.mute, 1); break; }
         let mut n = rest.len();
-        while s.t.width(&rest[..n], 1) > r.w - 32 { n = rest[..n].char_indices().next_back().map_or(0, |(i, _)| i); }
-        s.say(&rest[..n], r.x + 16, r.y + 88 + i * 16, c.mute, 1);
+        while s.t.width(&rest[..n], 1) > wide { n = rest[..n].char_indices().next_back().map_or(0, |(i, _)| i); }
+        s.say(&rest[..n], r.x + 16, r.y + 84 + i * 16, c.mute, 1);
         rest = &rest[n..];
     }
-    button(s, "sack:show", Rect::new(r.x + 16, r.y + 146, r.w - 32, 32), "在 Finder 顯示", false);
+    s.p.rule(r.x + 16, r.y + 122, wide, c.shade);
+    let said: Vec<String> = crate::props::lines(&it.after, |t| s.t.width(t, 1) <= wide).into_iter().map(str::to_owned).collect();
+    for (i, l) in (0..4).zip(&said) { s.say(l, r.x + 16, r.y + 130 + i * 17, if it.busy.is_empty() { c.ink } else { c.red_pen }, 1); }
+    let y = r.y + 206;
+    button(s, "sack:show", Rect::new(r.x + 16, y, wide, 30), "在 Finder 顯示", false);
     if it.locked {
-        s.say_in("要自己打開來看", Rect::new(r.x + 16, r.y + 186, r.w - 32, 32), c.mute, 1);
-    } else {
-        button(s, "sack:throw", Rect::new(r.x + 16, r.y + 186, r.w - 32, 36), "丟進垃圾桶", true);
+        s.say_in("要自己打開來看", Rect::new(r.x + 16, y + 38, wide, 30), c.mute, 1);
+        return;
     }
+    button(s, "sack:keep", Rect::new(r.x + 16, y + 36, wide, 30), if it.kept { "不用留著" } else { "一直留著" }, false);
+    if !it.kept && it.busy.is_empty() { button(s, "sack:throw", Rect::new(r.x + 16, y + 72, wide, 34), "只清這件", true); }
 }
 
 fn shelves(p: &mut Sheet, r: Rect) {

@@ -302,3 +302,74 @@ private final class Loose: UserDefaults, @unchecked Sendable {
     let taipei = TimeZone(identifier: "Asia/Taipei")!   // 1767196800 is 2026-01-01 00:00 there and still 2025 in Greenwich
     #expect(dayName(1_767_196_800, taipei) == "2026-01-01" && dayName(1_767_196_799, taipei) == "2025-12-31")
 }
+
+/// A home of its own, with a cache in it. What goes to the trash from here is taken out of it again by the test.
+private func madeUpHome(_ caches: [String]) throws -> (home: String, items: [JunkItem]) {
+    let home = FileManager.default.temporaryDirectory.resolvingSymlinksInPath().appendingPathComponent("meownitor-\(UUID().uuidString)").path
+    let real = realpath(FileManager.default.temporaryDirectory.path, nil).map { p in defer { free(p) }; return String(cString: p) + "/" + (home as NSString).lastPathComponent } ?? home
+    for c in caches {
+        try FileManager.default.createDirectory(atPath: "\(real)/Library/Caches/\(c)", withIntermediateDirectories: true)
+        try Data(count: 20_000).write(to: URL(fileURLWithPath: "\(real)/Library/Caches/\(c)/a"))
+    }
+    return (real, caches.map { JunkItem(title: $0, path: "\(real)/Library/Caches/\($0)", kind: "cache") })
+}
+
+@Test func whatIsThrownOutCanComeBack() throws {
+    let (home, items) = try madeUpHome(["one-\(UUID().uuidString)", "two-\(UUID().uuidString)"])
+    defer { try? FileManager.default.removeItem(atPath: home) }
+    var steps: [Int] = []
+    let o = Junk.throwOut(items, home: home, kept: { steps.append($0.gone.count) })
+    #expect(o.out.count == 2 && o.stayed.isEmpty && steps == [1, 2])
+    #expect(items.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
+    // the second has grown again meanwhile: the new one stays, the old one remains in the trash
+    try FileManager.default.createDirectory(atPath: items[1].path, withIntermediateDirectories: true)
+    let rest = Junk.putBack(o.batch)
+    #expect(FileManager.default.fileExists(atPath: items[0].path + "/a") && !FileManager.default.fileExists(atPath: items[1].path + "/a"))
+    #expect(rest.gone.map(\.from) == [items[1].path])
+    #expect(Junk.forget(rest).gone.isEmpty && !FileManager.default.fileExists(atPath: rest.gone[0].now))
+}
+
+@Test func onlyWhatWasPutThereIsForgotten() throws {
+    let (home, items) = try madeUpHome(["mine-\(UUID().uuidString)"])
+    defer { try? FileManager.default.removeItem(atPath: home) }
+    let b = Junk.throwOut(items, home: home, kept: { _ in }).batch
+    let g = b.gone[0]
+    // another thing of the same name, and a ledger that points out of the trash
+    var other = b
+    other.gone[0].file += 1
+    #expect(Junk.forget(other).gone.isEmpty && FileManager.default.fileExists(atPath: g.now))
+    other.gone[0] = .init(from: g.from, now: home + "/Library", size: 0, file: try FileManager.default.attributesOfItem(atPath: home + "/Library")[.systemFileNumber] as! UInt64)
+    #expect(Junk.forget(other).gone.isEmpty && FileManager.default.fileExists(atPath: home + "/Library"))
+    #expect(Junk.forget(b).gone.isEmpty && !FileManager.default.fileExists(atPath: g.now))
+}
+
+@Test func nothingGoesThatMustNot() throws {
+    let (home, items) = try madeUpHome(["fine-\(UUID().uuidString)", "open"])
+    defer { try? FileManager.default.removeItem(atPath: home) }
+    var link = items[0], look = items[0]
+    link.paths = [home + "/Library/Caches/link"]
+    try FileManager.default.createSymbolicLink(atPath: link.paths[0], withDestinationPath: items[0].path)
+    look.look = true
+    var whole = items[0]
+    whole.paths = [home + "/Library/Caches"]
+    // somebody else has a file of it open
+    let tail = Process()
+    (tail.executableURL, tail.arguments, tail.standardOutput) = (URL(fileURLWithPath: "/usr/bin/tail"), ["-f", items[1].path + "/a"], FileHandle.nullDevice)
+    try tail.run()
+    defer { tail.terminate() }
+    for _ in 0..<40 where Junk.asked([items[1]])[0].busy == nil { usleep(50_000) }
+    let o = Junk.throwOut([link, look, whole, items[1]], home: home, kept: { _ in })
+    #expect(o.batch.gone.isEmpty && o.stayed.count == 4)
+    #expect(FileManager.default.fileExists(atPath: items[0].path + "/a") && FileManager.default.fileExists(atPath: items[1].path + "/a"))
+}
+
+@Test func onlyWhatComesBackByItselfIsProposed() {
+    let day = 86_400.0, now = 1000 * day
+    func item(_ ask: Bool = false, look: Bool = false, days: Int = 0, age: Double = 0, busy: String? = nil) -> Bool {
+        var i = JunkItem(title: "", path: "", kind: "", look: look, ask: ask, days: days)
+        (i.newest, i.busy) = (now - age * day, busy)
+        return i.isProposed(at: now)
+    }
+    #expect(item() && item(days: 14, age: 20))
+    #expect(!item(true) && !item(look: true) && !item(days: 14, age: 3) && !item(busy: "Safari"))
+}

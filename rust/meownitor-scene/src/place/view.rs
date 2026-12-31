@@ -81,7 +81,7 @@ fn village(p: &mut Sheet, told: &Told, ground: i32, t: f32) {
 fn ways(s: &mut Stage, told: &Told, ground: i32) {
     let (x, y) = (stands(s.p.w), s.p.h - 36);
     let n = told.mood.alarms.to_string();
-    for (i, (id, word)) in [("go:field", "程式"), ("go:stall", "帳單"), ("go:store", "快取"), ("go:pier", "卸載"), ("go:house", "Finder"), ("go:station", "Dock"), ("go:line", "選單列"), ("go:tower", "提醒")].into_iter().enumerate() {
+    for (i, (id, word)) in [("go:field", "程式"), ("go:stall", "帳單"), ("go:store", "清理"), ("go:pier", "卸載"), ("go:house", "Finder"), ("go:station", "Dock"), ("go:line", "選單列"), ("go:tower", "提醒")].into_iter().enumerate() {
         s.spot(id, Kind::Button, Rect::new(x[i], ground, 110, 114), word, "");
         way_post(s, id, x[i] + 20, y, word, (i == 7 && told.mood.alarms > 0).then_some(n.as_str()));
     }

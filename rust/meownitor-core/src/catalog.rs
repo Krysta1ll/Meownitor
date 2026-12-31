@@ -8,9 +8,12 @@ use std::path::{Path, PathBuf};
 pub const BUILT_IN: &str = include_str!("../data/catalog.json");
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Kind {
     pub id: String,
     pub name: String,
+    /// The group it is shown under.
+    pub group: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -23,6 +26,28 @@ pub struct Place {
     pub look: bool,
     /// Whether what a program leaves here goes by its name too, not only by its identifier.
     pub by_name: bool,
+    /// May go, but only when somebody says so: it has to be fetched again, or takes long to make.
+    pub ask: bool,
+    /// What it means when it is gone.
+    pub after: String,
+    /// The program that must not be running meanwhile.
+    pub owner: String,
+    /// Whether what stands here under the name of a program that is gone may be shown as left behind.
+    pub orphans: bool,
+}
+
+/// What lies in a folder and has not been touched for `days`: everything, or the files that end like this. With a name it is one
+/// thing; without, each stands for itself.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Old {
+    pub name: String,
+    pub path: String,
+    pub kind: String,
+    pub days: u32,
+    pub ends: Vec<String>,
+    pub ask: bool,
+    pub after: String,
 }
 
 impl Place {
@@ -42,6 +67,9 @@ pub struct Build {
     pub beside: Vec<String>,
     pub only: bool,
     pub unless: Vec<String>,
+    /// Left alone so long, it is proposed; before, somebody may be at work on it.
+    pub days: u32,
+    pub after: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -59,7 +87,14 @@ pub struct Projects {
 #[serde(default)]
 pub struct Catalog {
     pub kinds: Vec<Kind>,
+    pub groups: Vec<Kind>,
     pub places: Vec<Place>,
+    pub old: Vec<Old>,
+    pub browsers: Vec<String>,
+    /// Nothing whose name has one of these in it is ever found by itself: parts of the system, keys, the way to the net.
+    pub never: Vec<String>,
+    /// A cache with a folder of this name in it holds something of the person's.
+    pub keeps: Vec<String>,
     pub projects: Projects,
     pub apps: Vec<String>,
     pub leftovers: Vec<Place>,
@@ -92,7 +127,7 @@ pub fn expand(home: &str, path: &str) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sys_metrics::find_catalog;
+    use crate::junk::find;
 
     #[test]
     fn a_list_of_ones_own_replaces_parts_and_finds_builds() {
@@ -107,7 +142,7 @@ mod tests {
         fs::write(home.join("own.json"), r#"{"places":[{"name":"東西","path":"~/things","kind":"folder","look":true}],
             "projects":{"roots":["~/work"],"deep":3,"builds":[{"folder":"target","kind":"rust","beside":["Cargo.toml"]},{"folder":"build","kind":"android","beside":["build.gradle"],"only":true}]}}"#).unwrap();
         let catalog = load(&home.join("own.json")).unwrap();
-        let mut found: Vec<_> = find_catalog(home.to_str().unwrap(), &catalog).into_iter().map(|i| (i.title, i.look)).collect();
+        let mut found: Vec<_> = find(home.to_str().unwrap(), &catalog, &[]).into_iter().map(|i| (i.title, i.look)).collect();
         found.sort();
         fs::remove_dir_all(&home).unwrap();
         assert_eq!(found, [("other".into(), true), ("shop".into(), false), ("東西".into(), true)]);

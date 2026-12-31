@@ -9,7 +9,8 @@ use crate::gcp_bigquery::{discover_billing_tables, sync_month_from_bigquery};
 use crate::gcp_ledger::{compute_monthly_report, report_to_csv};
 use crate::gcp_models::{CreditGrant, GcpConfig, RecurringGrantRule};
 use crate::storage::{load_state, mutate_state};
-use crate::sys_metrics::{collect_processes_native, dir_allocated_bytes, find_catalog};
+use crate::junk;
+use crate::sys_metrics::collect_processes_native;
 
 #[derive(Serialize)]
 struct FfiEnvelope<T: Serialize> {
@@ -70,14 +71,48 @@ pub extern "C" fn meow_core_processes_json() -> *mut c_char {
     json_ok(list)
 }
 
+fn heard<T: serde::de::DeserializeOwned>(json: *const c_char) -> Result<T, String> {
+    serde_json::from_str(&cstr_to_string(json)).map_err(|e| e.to_string())
+}
+
+/// What can be cleaned away. `apps` are the programs that are here: `[{"id": …, "name": …}]`.
 #[no_mangle]
-pub extern "C" fn meow_core_find_json(home_dir: *const c_char, own_catalog: *const c_char) -> *mut c_char {
+pub extern "C" fn meow_core_find_json(home_dir: *const c_char, own_catalog: *const c_char, apps: *const c_char) -> *mut c_char {
     let home = cstr_to_string(home_dir);
     if home.is_empty() {
         return json_err("home_dir 為空");
     }
-    match catalog::load(std::path::Path::new(&cstr_to_string(own_catalog))) {
-        Ok(c) => json_ok(find_catalog(&home, &c)),
+    match catalog::load(std::path::Path::new(&cstr_to_string(own_catalog))).and_then(|c| Ok((c, heard::<Vec<junk::Installed>>(apps)?))) {
+        Ok((c, apps)) => json_ok(junk::find(&home, &c, &apps)),
+        Err(e) => json_err(e),
+    }
+}
+
+/// How much a list of paths takes together, and when a file in them was last written (seconds since 1970, 0 without any).
+#[no_mangle]
+pub extern "C" fn meow_core_measure(paths: *const c_char, newest: *mut f64) -> u64 {
+    let m = junk::measure(&heard::<Vec<String>>(paths).unwrap_or_default());
+    if !newest.is_null() {
+        unsafe { *newest = m.newest_secs() };
+    }
+    m.bytes
+}
+
+/// For each of the paths, the name of a program that is at work in it, or null.
+#[no_mangle]
+pub extern "C" fn meow_core_holders_json(paths: *const c_char) -> *mut c_char {
+    match heard::<Vec<String>>(paths) {
+        Ok(p) => json_ok(junk::holders(&p)),
+        Err(e) => json_err(e),
+    }
+}
+
+/// For each of the paths, why it must not go, or null.
+#[no_mangle]
+pub extern "C" fn meow_core_may_not_go_json(home_dir: *const c_char, own_catalog: *const c_char, paths: *const c_char) -> *mut c_char {
+    let home = cstr_to_string(home_dir);
+    match catalog::load(std::path::Path::new(&cstr_to_string(own_catalog))).and_then(|c| Ok((c, heard::<Vec<String>>(paths)?))) {
+        Ok((c, paths)) => json_ok(paths.iter().map(|p| junk::may_not_go(&home, &c, p)).collect::<Vec<_>>()),
         Err(e) => json_err(e),
     }
 }
@@ -110,7 +145,7 @@ pub extern "C" fn meow_core_dir_size_bytes(path: *const c_char) -> u64 {
     if p.is_empty() {
         return 0;
     }
-    dir_allocated_bytes(std::path::Path::new(&p))
+    junk::measure(&[p]).bytes
 }
 
 #[no_mangle]

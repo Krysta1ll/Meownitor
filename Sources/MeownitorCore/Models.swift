@@ -15,17 +15,3 @@ public struct ProcessEntry: Identifiable, Sendable, Equatable {
         self.memoryBytes = memoryBytes
     }
 }
-
-/// Something that fills the disk.
-public struct CacheItem: Identifiable, Sendable, Equatable, Decodable {
-    public var id: String { path }
-    public let title: String
-    public let path: String
-    /// One of the catalog's kinds.
-    public let kind: String
-    public var size: UInt64 = 0
-    /// Only to be looked at: not safe to throw out from here.
-    public let look: Bool
-
-    private enum CodingKeys: CodingKey { case title, path, kind, look }
-}

@@ -15,6 +15,7 @@ import MeownitorCore
         store.tidy.onOpen = { [weak self] in self?.lookout.open("line") }
         store.tidy.onTuck = { [weak self] in self?.lookout.openTuck($0) }
         statusBar.start()
+        Storeroom.shared.start()
     }
     func applicationWillTerminate(_ note: Notification) { store.tidy.letGo() }
     func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { false }

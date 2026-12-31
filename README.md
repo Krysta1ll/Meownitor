@@ -9,7 +9,8 @@ A system monitor for the Mac, part of the world of [Meowpuut](https://github.com
 - Processor, cores, graphics, memory, network, Wi-Fi, delay and outages, disks, the battery and its health, watts of the Mac and its chip, temperatures and the busiest programs, over 2 minutes to 24 hours. You choose what is shown, in which order and how large.
 - Alerts on any measurement: above or below, for how long, and what happens then.
 - Your own measurements from a command, a JSON file or an address.
-- End programs, throw out caches and build folders, uninstall programs with what they leave behind, tidy Finder windows and the Dock.
+- Clean up: caches of programs and browsers, builds, simulators, old logs, installers, and what removed programs left. Only what comes back by itself and is not in use is ticked; each thing says what it means when it is gone. It goes to the trash and can be put back (simulators are deleted at once, and it says so). Never touched: caches of the system, passwords and VPNs, history and logins, Git repositories. By itself only if you switch that on.
+- End programs, uninstall programs with what they leave behind, tidy Finder windows and the Dock.
 - What Google Cloud costs, from the billing export in BigQuery. Nothing is fetched until you connect it.
 
 ## What it connects to

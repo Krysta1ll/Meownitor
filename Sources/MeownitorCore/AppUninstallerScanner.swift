@@ -4,6 +4,8 @@ public struct InstalledAppInfo: Identifiable, Sendable, Equatable {
     public let id: String            // bundle path
     public let name: String
     public let bundleIdentifier: String?
+    /// What else it is called.
+    public var also: [String] = []
     public let version: String
     public let path: String
     /// 0 until it has been measured.
@@ -258,13 +260,15 @@ public enum AppUninstallerScanner {
             ?? url.deletingPathExtension().lastPathComponent
         let version = (bundle?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? ""
 
-        return InstalledAppInfo(
+        var info = InstalledAppInfo(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
             bundleIdentifier: bid,
             version: version,
             path: path,
             bundleSizeBytes: 0
         )
+        info.also = [bundle?.object(forInfoDictionaryKey: "CFBundleName") as? String, url.deletingPathExtension().lastPathComponent].compactMap { $0 }.filter { $0 != info.name }
+        return info
     }
 
     private static func itemSizeBytes(_ path: String) -> UInt64 {

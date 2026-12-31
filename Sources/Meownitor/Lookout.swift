@@ -3,7 +3,7 @@ import MeownitorCore
 
 /// The window: which place it shows, what that place is told, and what is done when something in it is struck.
 @MainActor final class Lookout: NSObject, NSWindowDelegate, NSMenuItemValidation {
-    static let places: [(id: String, name: String)] = [("view", "總覽"), ("field", "程式"), ("stall", "帳單"), ("store", "快取"), ("pier", "卸載"), ("house", "Finder"), ("station", "Dock"), ("line", "選單列"), ("tower", "提醒")]
+    static let places: [(id: String, name: String)] = [("view", "總覽"), ("field", "程式"), ("stall", "帳單"), ("store", "清理"), ("pier", "卸載"), ("house", "Finder"), ("station", "Dock"), ("line", "選單列"), ("tower", "提醒")]
 
     /// What only this window knows.
     @MainActor @Observable final class State {
@@ -19,7 +19,7 @@ import MeownitorCore
     let store: MonitorStore
     let state = State()
     private let statusBar: MainStatusBarController
-    private let room = Storeroom(), quay = Quay(), rails = Rails()
+    private let room = Storeroom.shared, quay = Quay(), rails = Rails()
     private var window: NSWindow?
     private var view: SceneView?
     /// The settings that are on show, by their ids.
@@ -177,7 +177,7 @@ import MeownitorCore
     private lazy var machine = [sysctlText("machdep.cpu.brand_string"), RustCoreBridge.say(Double(ProcessInfo.processInfo.physicalMemory), "bytes")].compactMap { $0 }.joined(separator: " · ")
     private var about: String { "\(machine) · 開機 \(RustCoreBridge.say((ProcessInfo.processInfo.systemUptime / 60).rounded(.down), "minutes"))" }
     private var disks: [Told.Disk] {
-        store.measures.filter { $0.shape == .split }.compactMap { m in
+        store.measures.filter { $0.id.hasPrefix("disk.") && $0.shape == .split }.compactMap { m in
             guard let r = store.readings[m.id], let free = r.value else { return nil }
             return .init(name: m.name, used: UInt64(max(0, r.whole - free)), total: UInt64(r.whole), free: UInt64(max(0, free)), low: store.rules.contains { $0.on && $0.measure == m.id && $0.broken(by: free) })
         }
@@ -203,7 +203,9 @@ import MeownitorCore
             all.append(.pick("look", "看起來", ways.map(\.name), ways.firstIndex(of: Look.shared.way) ?? 0) { Look.shared.way = ways[$0] })
             all.append(.choose("course", "小窗裡的圖", courses.map(\.name), courses.firstIndex { $0.id == a.course } ?? 0) { store.arrangement.course = courses[$0].id })
             all.append(.flip("login", "登入時打開", store.tidy.launchAtLogin) { store.tidy.setLaunchAtLogin($0) })
-            all.append(.act("catalog", "快取和卸載的清單", "打開檔案") {
+            let often = [0, 1, 7, 30]
+            all.append(.pick("clean", "自動清理", ["不要", "每天", "每週", "每月"], often.firstIndex(of: Storeroom.shared.every) ?? 0) { Storeroom.shared.every = often[$0] })
+            all.append(.act("catalog", "清理和卸載的清單", "打開檔案") {
                 do { try RustCoreBridge.writeCatalog(); NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: RustCoreBridge.catalogPath)]) } catch { store.note = .init(word: error.localizedDescription, bad: true) }
             })
             for m in store.own { all.append(.act("own.\(m.id)", m.name, "編輯") { state.form = .own(m, store) }) }
@@ -236,7 +238,7 @@ import MeownitorCore
         switch state.place { case "store": room.scan(); case "pier": quay.load(); case "house": store.finder.refreshWindows(); case "station": rails.load(); case "line": store.tidy.refreshApps(); wantCloths(); default: store.wake() }
     }
     @objc func undoLast() { room.undo() }
-    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(undoLast) || room.last != nil }
+    func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action != #selector(undoLast) || !room.ledger.batches.isEmpty }
 
     // MARK: Fields
 
@@ -309,16 +311,22 @@ import MeownitorCore
         case "sack":
             switch what {
             case "show": if let i = picked { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: i.path)]) }
-            case "throw": if let i = picked { room.throwOut(i) }
+            case "throw": if let i = picked { throwOut([i]) }
+            case "keep": if let i = picked { room.keep(i) }
             default:
                 guard let n = Int(what), room.shown.indices.contains(n) else { return }
                 let i = room.shown[n]
-                if v == 2 { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: i.path)]) } else { room.picked = rest == "off" || room.picked == i.id ? nil : i.id }
+                if rest == "tick" { room.toggle(i) } else if v == 2 { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: i.path)]) } else { room.picked = rest == "off" || room.picked == i.id ? nil : i.id }
             }
         case "store":
             switch what {
-            case "only": room.only.toggle()
-            case "all": s.ask = Ask(title: "\(room.loose.count) 件都丟掉？", lines: ["\(RustCoreBridge.say(Double(room.loose.reduce(0) { $0 + $1.size }), "bytes"))，放進垃圾桶", "都是能再做出來的快取和編譯結果"], answers: [("丟掉", { self.room.throwOutAll() })])
+            case "tab": (room.tab, room.picked) = (rest, nil)
+            case "go": throwOut(room.chosen)
+            case "suggest": room.suggest()
+            case "none": room.tickNone()
+            case "back": room.undo()
+            case "forget":
+                s.ask = Ask(title: "永久刪除 \(RustCoreBridge.say(Double(room.ledger.size), "bytes"))？", lines: ["只刪從這裡清掉的，垃圾桶裡別的東西不動", "刪了就不能放回去"], answers: [("永久刪除", { self.room.forget() })])
             default: room.scan()
             }
         // the pier
@@ -365,7 +373,19 @@ import MeownitorCore
         }
     }
 
-    private var picked: CacheItem? { room.items.first { $0.id == room.picked } }
+    private var picked: JunkItem? { room.items.first { $0.id == room.picked } }
+
+    /// Says what it means before anything goes that does not come back by itself.
+    private func throwOut(_ all: [JunkItem]) {
+        guard !all.isEmpty else { return }
+        let size = RustCoreBridge.say(Double(all.reduce(0) { $0 + $1.size }), "bytes")
+        let machines = all.filter { $0.simulator != nil }, left = all.filter(\.left), fetched = all.filter { $0.ask && $0.simulator == nil && !$0.left }
+        var lines = [machines.count == all.count ? "模擬器會直接刪除，不進垃圾桶，不能放回去" : "\(size)，先放進垃圾桶，可以放回去"]
+        if !machines.isEmpty, machines.count < all.count { lines.append("\(machines.count) 台模擬器會直接刪除，不能放回去") }
+        if !fetched.isEmpty { lines.append(fetched.count == 1 ? "\(fetched[0].title)：\(fetched[0].after)" : "\(fetched.count) 件要用時得重新下載或重做") }
+        if !left.isEmpty { lines.append("\(left.count) 件是找不到的程式留下的，裡面可能有它的資料") }
+        store.ask = Ask(title: all.count == 1 ? "清掉 \(all[0].title)？" : "清掉 \(all.count) 件？", lines: lines, answers: [("清掉", { self.room.throwOut(all) })])
+    }
     private func pane(_ id: String) -> FinderWindowInfo? { store.finder.windows.first { String($0.id) == id } }
 
     private func arrange(_ what: String, _ id: String) {
@@ -431,7 +451,8 @@ import MeownitorCore
         case "sack":
             guard let n = Int(id), room.shown.indices.contains(n) else { return nil }
             let i = room.shown[n]
-            if !i.look { m.add("丟進垃圾桶") { self.room.throwOut(i) }; m.addItem(.separator()) }
+            if i.canGo, !room.isKept(i) { m.add("清掉…") { self.throwOut([i]) } }
+            if !i.look { m.add(room.isKept(i) ? "不用留著" : "一直留著") { self.room.keep(i) }; m.addItem(.separator()) }
             reveal(i.path)
         case "app": m.add("看它留下什麼") { self.quay.pick(id) }; reveal(id)
         case "tick": reveal(id)

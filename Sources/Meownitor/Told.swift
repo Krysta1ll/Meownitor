@@ -34,8 +34,9 @@ enum Told {
         var fresh: [Line] = [], fresh_sum = "", grants: [Grant] = [], rules: [Due] = []
         var busy = "", found = "", tables: [Line] = [], rows: [Row] = [], options: [Row] = [], changed = false
     }
-    struct Sack: Encodable { var name: String, path: String, word: String, hue: Int, size: UInt64, locked: Bool }
-    struct Store: Encodable { var items: [Sack], scanning: Bool, scanned: String, picked: Int, only: Bool, loose: UInt64, loose_count: Int }
+    struct Sack: Encodable { var name: String, path: String, word: String, hue: Int, size: UInt64, locked: Bool, on: Bool, kept: Bool, busy: String, after: String, age: String }
+    struct Shelf: Encodable { var id: String, name: String, size: UInt64 }
+    struct Store: Encodable { var items: [Sack], scanning: Bool, scanned: String, picked: Int, tabs: [Shelf], tab: String, chosen: UInt64, chosen_count: Int, working: String, trashed: UInt64, freed: UInt64 }
     struct App: Encodable { var id: String, name: String, version: String, size: UInt64 }
     struct Cargo: Encodable { var id: String, name: String, path: String, kind: String, size: UInt64, on: Bool, main: Bool }
     struct Pier: Encodable { var by_size: Bool, apps: [App], loading: Bool, blind: Bool, picked: App?, about: String, cargo: [Cargo], scanning: Bool }
