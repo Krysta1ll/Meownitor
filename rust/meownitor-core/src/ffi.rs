@@ -88,10 +88,10 @@ pub extern "C" fn meow_core_find_json(home_dir: *const c_char, own_catalog: *con
     }
 }
 
-/// How much a list of paths takes together, and when a file in them was last written (seconds since 1970, 0 without any).
+/// How much more room there would be without these paths, leaving out what lies in `except`, and when a file in them was last written (seconds since 1970, 0 without any).
 #[no_mangle]
-pub extern "C" fn meow_core_measure(paths: *const c_char, newest: *mut f64) -> u64 {
-    let m = junk::measure(&heard::<Vec<String>>(paths).unwrap_or_default());
+pub extern "C" fn meow_core_measure(paths: *const c_char, except: *const c_char, newest: *mut f64) -> u64 {
+    let m = junk::measure(&heard::<Vec<String>>(paths).unwrap_or_default(), &heard::<Vec<String>>(except).unwrap_or_default());
     if !newest.is_null() {
         unsafe { *newest = m.newest_secs() };
     }
@@ -145,7 +145,7 @@ pub extern "C" fn meow_core_dir_size_bytes(path: *const c_char) -> u64 {
     if p.is_empty() {
         return 0;
     }
-    junk::measure(&[p]).bytes
+    junk::measure(&[p], &[]).bytes
 }
 
 #[no_mangle]

@@ -12,7 +12,7 @@ void meow_core_free_string(char *ptr);
 
 char *meow_core_processes_json(void);
 char *meow_core_find_json(const char *home_dir, const char *own_catalog, const char *apps);
-uint64_t meow_core_measure(const char *paths, double *newest);
+uint64_t meow_core_measure(const char *paths, const char *except, double *newest);
 char *meow_core_holders_json(const char *paths);
 char *meow_core_may_not_go_json(const char *home_dir, const char *own_catalog, const char *paths);
 char *meow_core_catalog_json(const char *own_catalog);

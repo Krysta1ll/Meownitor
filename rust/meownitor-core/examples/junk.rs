@@ -15,7 +15,7 @@ fn main() {
     for f in &all {
         let who = held[at..at + f.paths.len()].iter().flatten().next(); at += f.paths.len();
         let no = f.paths.iter().find_map(|p| junk::may_not_go(&home, &c, p));
-        let big = if f.kind == "folder" || f.path.contains("sccache") { 0 } else { junk::measure(&f.paths).bytes >> 20 };
+        let big = if f.kind == "folder" || f.path.contains("sccache") { 0 } else { junk::measure(&f.paths, &[]).bytes >> 20 };
         println!("{:<8} {:>7} MB {:<34} x{:<3} {}{} {} {}", f.kind, big, f.title, f.paths.len(), if f.look { "look " } else { "" }, if f.ask { "ask" } else { "" }, who.map_or(String::new(), |w| format!("<{w}>")), no.unwrap_or_default());
     }
 }

@@ -380,8 +380,8 @@ import MeownitorCore
         guard !all.isEmpty else { return }
         let size = RustCoreBridge.say(Double(all.reduce(0) { $0 + $1.size }), "bytes")
         let machines = all.filter { $0.simulator != nil }, left = all.filter(\.left), fetched = all.filter { $0.ask && $0.simulator == nil && !$0.left }
-        var lines = [machines.count == all.count ? "模擬器會直接刪除，不進垃圾桶，不能放回去" : "\(size)，先放進垃圾桶，可以放回去"]
-        if !machines.isEmpty, machines.count < all.count { lines.append("\(machines.count) 台模擬器會直接刪除，不能放回去") }
+        var lines = [machines.count == all.count ? "模擬器是測試 App 用的假 iPhone。會直接刪除，不能放回去" : "\(size)，先放進垃圾桶，可以放回去"]
+        if !machines.isEmpty, machines.count < all.count { lines.append("\(machines.count) 台模擬器（測試用的假 iPhone）會直接刪除，不能放回去") }
         if !fetched.isEmpty { lines.append(fetched.count == 1 ? "\(fetched[0].title)：\(fetched[0].after)" : "\(fetched.count) 件要用時得重新下載或重做") }
         if !left.isEmpty { lines.append("\(left.count) 件是找不到的程式留下的，裡面可能有它的資料") }
         store.ask = Ask(title: all.count == 1 ? "清掉 \(all[0].title)？" : "清掉 \(all.count) 件？", lines: lines, answers: [("清掉", { self.room.throwOut(all) })])

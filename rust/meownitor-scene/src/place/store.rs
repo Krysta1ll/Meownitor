@@ -236,7 +236,7 @@ fn tag(s: &mut Stage, it: &Sack, r: Rect) {
     let y = r.y + 206;
     button(s, "sack:show", Rect::new(r.x + 16, y, wide, 30), "在 Finder 顯示", false);
     if it.locked {
-        s.say_in("要自己打開來看", Rect::new(r.x + 16, y + 38, wide, 30), c.mute, 1);
+        s.say_in("要不要留，自己決定", Rect::new(r.x + 16, y + 38, wide, 30), c.mute, 1);
         return;
     }
     button(s, "sack:keep", Rect::new(r.x + 16, y + 36, wide, 30), if it.kept { "不用留著" } else { "一直留著" }, false);

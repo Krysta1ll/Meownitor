@@ -409,10 +409,10 @@ public enum RustCoreBridge {
     static func findJunk(_ apps: [Installed], home: String = NSHomeDirectory()) throws -> [JunkItem] {
         try consumeRustJSON(home.withCString { h in catalogPath.withCString { c in json(apps).withCString { meow_core_find_json(h, c, $0) } } }, as: [JunkItem].self)
     }
-    /// How much they take together, and when a file in them was last written.
-    static func measure(_ paths: [String]) -> (bytes: UInt64, newest: Double) {
+    /// How much more room there would be without them, leaving out what is counted elsewhere; and when a file in them was last written.
+    static func measure(_ paths: [String], except: [String] = []) -> (bytes: UInt64, newest: Double) {
         var newest = 0.0
-        let bytes = json(paths).withCString { meow_core_measure($0, &newest) }
+        let bytes = json(paths).withCString { p in json(except).withCString { meow_core_measure(p, $0, &newest) } }
         return (bytes, newest)
     }
     /// For each, a program that is at work in it.
@@ -442,7 +442,7 @@ public enum RustCoreBridge {
         return String(cString: p)
     }
 
-    /// The size of a file or folder as it lies on the disk.
+    /// How much more room there would be without a file or folder.
     public static func size(of path: String) -> UInt64 { path.withCString { meow_core_dir_size_bytes($0) } }
 
     public static func loadGcpReport(dataDir: String = defaultDataDir, billingMonth: String) throws -> GcpMonthlyReport {

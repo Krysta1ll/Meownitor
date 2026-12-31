@@ -24,6 +24,8 @@ public struct JunkItem: Identifiable, Sendable, Equatable, Decodable {
     public var size: UInt64 = 0
     /// Seconds since 1970; 0 without any file.
     public var newest = 0.0
+    /// What lies in it and stands on the shelves by itself: that is counted there.
+    public var within: [String] = []
     /// A program that is at work in it.
     public var busy: String?
     /// It is this simulator: Apple's own tool takes it away, for good.
@@ -63,11 +65,21 @@ public enum Junk {
         let apps = await AppUninstallerScanner.listInstalledApps().map { RustCoreBridge.Installed(id: $0.bundleIdentifier ?? "", name: $0.name, also: $0.also) }
         let all = try RustCoreBridge.findJunk(apps + running(besides: Set(apps.map(\.id))))
         let simulators = simulators()
-        return all.compactMap { i in
+        return parted(all.compactMap { i in
             guard i.left else { return !simulators.isEmpty && i.path.hasSuffix("/CoreSimulator/Devices") ? nil : i }
             // a program may lie where nobody looked: the system knows
             return isKnown(i.owner) ? nil : i
-        } + simulators
+        } + simulators)
+    }
+
+    /// Nothing is counted twice: what lies in another thing belongs to itself.
+    static func parted(_ all: [JunkItem]) -> [JunkItem] {
+        let paths = all.flatMap(\.paths)
+        return all.map { item in
+            var i = item
+            i.within = paths.filter { p in !i.paths.contains(p) && i.paths.contains { p.hasPrefix($0 + "/") } }
+            return i
+        }
     }
 
     private static func running(besides known: Set<String>) -> [RustCoreBridge.Installed] {
@@ -90,7 +102,7 @@ public enum Junk {
     /// Weighs it, and gives nil where it is not worth being shown.
     public static func weighed(_ item: JunkItem, now: Double = Date().timeIntervalSince1970) -> JunkItem? {
         var i = item
-        let m = RustCoreBridge.measure(i.paths)
+        let m = RustCoreBridge.measure(i.paths, except: i.within)
         (i.size, i.newest) = (m.bytes, i.simulator == nil ? m.newest : i.newest)
         guard i.size >= least(i.kind) else { return nil }
         // somebody may just have taken the program away to bring it back
@@ -126,7 +138,7 @@ public enum Junk {
                   let d = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any], d["isDeleted"] as? Bool != true, let name = d["name"] as? String else { return nil }
             // com.apple.CoreSimulator.SimRuntime.iOS-27-2
             let system = (d["runtime"] as? String ?? "").split(separator: ".").last.map { s in let p = s.split(separator: "-"); return "\(p.first ?? "") \(p.dropFirst().prefix { Int($0) != nil }.joined(separator: "."))" } ?? ""
-            var i = JunkItem(title: "\(name) \(system)", path: "\(folder)/\(id)", kind: "sim", ask: true, after: "裡面裝的 App 和資料一起刪掉。不進垃圾桶，不能放回去")
+            var i = JunkItem(title: "\(name) \(system)", path: "\(folder)/\(id)", kind: "sim", ask: true, after: "Mac 裡假裝成 iPhone 或 iPad 的測試機，做 App 時用。裡面的 App 和資料一起刪掉，不能放回去")
             (i.simulator, i.newest) = (id, (d["lastUsedAt"] as? Date ?? d["lastBootedAt"] as? Date)?.timeIntervalSince1970 ?? 0)
             // 1 is shut down
             if d["state"] as? Int ?? 1 != 1 { i.busy = "模擬器" }
@@ -158,7 +170,7 @@ public enum Junk {
         var o = Outcome(batch: Batch(at: Date().timeIntervalSince1970))
         for (n, i) in asked(items).enumerated() {
             step(n)
-            if i.look { o.stayed.append((i.title, "只能看")); continue }
+            if i.look { o.stayed.append((i.title, "這要你自己決定")); continue }
             if let who = i.busy { o.stayed.append((i.title, "\(who) 正在用")); continue }
             if let id = i.simulator {
                 if let why = delete(simulator: id) { o.stayed.append((i.title, why)) } else { o.out.insert(i.id); o.forGood += i.size }

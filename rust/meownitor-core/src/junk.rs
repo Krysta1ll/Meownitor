@@ -2,8 +2,9 @@
 //! inside a program keeps, old logs, installers, builds, and what programs left behind that are gone. Nothing here removes anything;
 //! `may_go` is asked again for every path before it does go.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -221,7 +222,7 @@ fn old(home: &str, catalog: &Catalog, now: SystemTime) -> Vec<Found> {
                 known && !name.starts_with('.') && !e.file_type().map_or(true, |t| t.is_symlink())
                     // a folder that has a rule of its own
                     && !catalog.old.iter().any(|o| o.path != rule.path && expand(home, &o.path).contains(&e.path()))
-            }).map(|e| e.path()).filter(|p| measure(&[p]).newest.is_some_and(|t| t < before)).collect();
+            }).map(|e| e.path()).filter(|p| measure(&[p], &[]).newest.is_some_and(|t| t < before)).collect();
             paths.sort();
             let one = |title: String, path: &Path, paths: Vec<String>| Found { title, path: text(path), paths, kind: rule.kind.clone(), ask: rule.ask, after: rule.after.clone(), ..Found::default() };
             if rule.name.is_empty() { out.extend(paths.iter().map(|p| one(last(p), p, vec![text(p)]))); } else if !paths.is_empty() { out.push(one(rule.name.clone(), &dir, paths.iter().map(|p| text(p)).collect())); }
@@ -261,7 +262,7 @@ fn find_builds<'a>(rule: &'a Projects, dir: &Path, depth: usize, out: &mut Vec<(
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Measured {
-    /// As it lies on the disk.
+    /// How much more room there would be without it.
     pub bytes: u64,
     /// When a file in it was last written.
     pub newest: Option<SystemTime>,
@@ -272,21 +273,68 @@ impl Measured {
     pub fn newest_secs(&self) -> f64 { self.newest.and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_secs_f64()) }
 }
 
-/// Real blocks (`st_blocks`), a file with several names once, links never followed.
-pub fn measure<P: AsRef<Path>>(roots: &[P]) -> Measured {
+/// What a file shares with others. On APFS a copy takes no room of its own until one of the two is written to.
+struct Shared {
+    /// What is in this file alone.
+    own: u64,
+    /// The same for all that are still copies of each other, and how many there are.
+    family: u64,
+    members: u32,
+}
+
+const PRIVATE_SIZE: u32 = 0x0008;
+const CLONE_ID: u32 = 0x0100;
+const CLONE_COUNT: u32 = 0x1000;
+const EXTENDED: u32 = 0x20;
+
+/// Nothing where the file system does not know of such things.
+fn shared(path: &Path) -> Option<Shared> {
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut want = libc::attrlist { bitmapcount: libc::ATTR_BIT_MAP_COUNT, reserved: 0, commonattr: libc::ATTR_CMN_RETURNED_ATTRS, volattr: 0, dirattr: 0, fileattr: 0, forkattr: PRIVATE_SIZE | CLONE_ID | CLONE_COUNT };
+    // the length, five sets of what is there, then the three in the order of their bits
+    let mut b = [0_u32; 11];
+    // SAFETY: the buffer is as long as is said, and nothing else is written.
+    let failed = unsafe { libc::getattrlist(c.as_ptr(), (&raw mut want).cast(), b.as_mut_ptr().cast(), 44, libc::FSOPT_NOFOLLOW | EXTENDED) };
+    if failed != 0 || b[0] != 44 || b[5] != want.forkattr { return None; }
+    let long = |i: usize| u64::from(b[i]) | u64::from(b[i + 1]) << 32;
+    Some(Shared { own: long(6), family: long(8), members: b[10] })
+}
+
+/// How much room there would be more without them: a file with several names, or one that shares its room with copies of it, counts
+/// only when all of these are in here. Links are never followed, and what is in `except` belongs to somebody else.
+pub fn measure<P: AsRef<Path>>(roots: &[P], except: &[String]) -> Measured {
     let mut m = Measured::default();
-    let mut seen: HashSet<(u64, u64)> = HashSet::new();
+    let mut names: HashMap<(u64, u64), (u64, u64)> = HashMap::new();
+    let mut families: HashMap<(u64, u64), (u32, u32, u64, u64)> = HashMap::new();
+    let except: HashSet<&Path> = except.iter().map(Path::new).collect();
     let mut stack: Vec<PathBuf> = roots.iter().map(|p| p.as_ref().to_path_buf()).collect();
     while let Some(path) = stack.pop() {
+        if !except.is_empty() && except.contains(path.as_path()) { continue; }
         let Ok(meta) = fs::symlink_metadata(&path) else { continue };
-        if meta.is_file() {
-            m.newest = m.newest.max(meta.modified().ok());
-            if meta.nlink() > 1 && !seen.insert((meta.dev(), meta.ino())) { continue; }
-            m.bytes = m.bytes.saturating_add(meta.blocks().saturating_mul(512));
-        } else if meta.is_dir() {
+        if meta.is_dir() {
             if let Ok(rd) = fs::read_dir(&path) { stack.extend(rd.flatten().map(|e| e.path())); }
+            continue;
+        }
+        if !meta.is_file() { continue; }
+        m.newest = m.newest.max(meta.modified().ok());
+        let room = meta.blocks().saturating_mul(512);
+        if room == 0 { continue; }
+        if meta.nlink() > 1 {
+            let (seen, _) = names.entry((meta.dev(), meta.ino())).or_insert((0, room));
+            *seen += 1;
+            if *seen < meta.nlink() { continue; }
+        }
+        match shared(&path) {
+            Some(s) if s.members > 1 => {
+                let f = families.entry((meta.dev(), s.family)).or_insert((0, s.members, room, 0));
+                f.0 += 1;
+                f.3 += s.own;
+            }
+            Some(s) => m.bytes = m.bytes.saturating_add(s.own.min(room)),
+            None => m.bytes = m.bytes.saturating_add(room),
         }
     }
+    m.bytes = m.bytes.saturating_add(families.values().map(|&(seen, all, room, own)| if seen >= all { room } else { own }).sum());
     m
 }
 
@@ -319,7 +367,7 @@ pub fn may_not_go(home: &str, catalog: &Catalog, path: &str) -> Option<String> {
     if p.parent().and_then(|d| fs::symlink_metadata(d).ok()).is_none_or(|d| d.dev() != meta.dev()) { return Some("這是另一個磁碟".into()); }
     if real.join(".git").exists() { return Some("裡面是一個 Git 倉庫".into()); }
     let locked = catalog.places.iter().filter(|c| c.look).flat_map(|c| expand(&text(&home), &c.path)).any(|l| l.starts_with(&real));
-    locked.then(|| "裡面有只能看的東西".into())
+    locked.then(|| "裡面有要你自己決定的東西".into())
 }
 
 // Who is at it
@@ -463,6 +511,24 @@ mod tests {
         std::os::unix::fs::symlink(at("Documents"), at("Library/Caches/link")).unwrap();
         assert!(no(&at("Library/Caches/link")).is_some());
         assert!(no(&at("Library/Caches/link/a")).is_some(), "nor by way of a link");
+    }
+
+    #[test]
+    fn only_the_room_that_would_be_free_counts() {
+        let h = Home::new("room");
+        let big = |p: &str| { let p = h.put(p, 0); fs::write(&p, vec![7_u8; 1 << 20]).unwrap(); p };
+        let of = |p: &[&str], except: &[&str]| measure(&p.iter().map(|p| h.0.join(p)).collect::<Vec<_>>(), &except.iter().map(|p| text(&h.0.join(p))).collect::<Vec<_>>()).bytes >> 20;
+        let a = big("one/a");
+        big("one/inner/b");
+        fs::create_dir_all(h.0.join("two")).unwrap();
+        assert_eq!((of(&["one"], &[]), of(&["one"], &["one/inner"]), of(&["one/inner"], &[])), (2, 1, 1));
+        // a second name for the same file: gone only when both are
+        fs::hard_link(&a, h.0.join("two/a")).unwrap();
+        assert_eq!((of(&["one"], &[]), of(&["two"], &[]), of(&["one", "two"], &[])), (1, 0, 2));
+        fs::remove_file(h.0.join("two/a")).unwrap();
+        // a copy that shares its room
+        assert!(std::process::Command::new("/bin/cp").arg("-c").arg(&a).arg(h.0.join("two/copy")).status().unwrap().success());
+        if shared(&a).is_some_and(|s| s.members == 2) { assert_eq!((of(&["one"], &[]), of(&["two"], &[]), of(&["one", "two"], &[])), (1, 0, 2)); }
     }
 
     #[test]

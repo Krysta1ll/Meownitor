@@ -166,11 +166,11 @@ import UserNotifications
 
     func told() -> Told.Store {
         let shown = self.shown, now = Date().timeIntervalSince1970, chosen = self.chosen
-        let tabs = [(Self.free, "可以清")] + groups.map { ($0.id, $0.name) } + [(Self.look, "只能看")]
+        let tabs = [(Self.free, "可以清")] + groups.map { ($0.id, $0.name) } + [(Self.look, "自己決定")]
         return .init(items: shown.map { i in
             let k = kinds.firstIndex { $0.id == i.kind }, kept = isKept(i)
             return .init(name: i.title, path: i.paths.count > 1 && !i.left ? "\(i.path) 等 \(i.paths.count) 處" : i.path, word: k.map { kinds[$0].name } ?? i.kind, hue: k ?? 0, size: i.size, locked: i.look, on: on.contains(i.id) && i.canGo && !kept, kept: kept, busy: i.busy ?? "",
-                         after: i.busy.map { "\($0) 正在用。先結束它，再重新掃描" } ?? (kept ? "你說過要留著" : i.after), age: i.newest == 0 ? "" : i.age(at: now) == 0 ? "今天用過" : "\(i.age(at: now)) 天沒動過")
+                         after: i.busy.map { "\($0) 正在用。先結束它，再重新掃描" } ?? (kept ? "你說過要留著" : [i.after, i.within.isEmpty ? "" : "裡面另外列出的 \(i.within.count) 處沒算進來"].filter { !$0.isEmpty }.joined(separator: "。")), age: i.newest == 0 ? "" : i.age(at: now) == 0 ? "今天用過" : "\(i.age(at: now)) 天沒動過")
         }, scanning: scanning, scanned: at.map { $0.formatted(date: .omitted, time: .shortened) } ?? "", picked: picked.flatMap { p in shown.firstIndex { $0.id == p } }.map { $0 + 1 } ?? 0,
         tabs: tabs.map { id, name in .init(id: id, name: name, size: Self.sum(items.filter { shows($0, in: id) })) }.filter { $0.size > 0 || $0.id == Self.free }, tab: tab,
         chosen: Self.sum(chosen), chosen_count: chosen.count, working: working, trashed: ledger.size, freed: ledger.freed)
