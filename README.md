@@ -17,7 +17,7 @@ A system monitor for the Mac, part of the world of [Meowpuut](https://github.com
 With Rust and Xcode:
 
 ```bash
-bash scripts/bundle_app.sh             # tests, then dist/Meownitor.app
+bash scripts/bundle_app.sh             # tests, then .build/app/Meownitor.app
 bash scripts/bundle_app.sh --install   # and into /Applications
 ```
 

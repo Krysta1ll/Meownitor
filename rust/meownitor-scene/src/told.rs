@@ -50,7 +50,9 @@ told!(
     Panel { id: String, name: String, unit: String, shape: String, ink: String, value: Option<f32>, note: String, alarm: bool, wide: i32, high: i32,
         /// Even steps up to now; nothing where nothing was measured.
         course: Vec<Option<f32>>, least: Option<f32>, most: Option<f32>, limits: Vec<f32>,
-        parts: Vec<Fact>, whole: f32, facts: Vec<Fact>, values: Vec<f32>, groups: Vec<Fact>, rows: Vec<Fact>, opens: String });
+        parts: Vec<Fact>, whole: f32, facts: Vec<Fact>, values: Vec<f32>, groups: Vec<Fact>, rows: Vec<Fact>, opens: String,
+        /// What there is to add, on a line of its own.
+        more: String });
 told!(Choice { id: String, name: String });
 told!(Overview { about: String, panels: Vec<Panel>, spans: Vec<String>, span: usize, step: i32, taste: Taste, editing: bool, others: Vec<Choice> });
 told!(

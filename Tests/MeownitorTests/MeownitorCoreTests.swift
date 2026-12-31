@@ -261,3 +261,19 @@ private final class Loose: UserDefaults, @unchecked Sendable {
     _ = await m.read(programs: false, at: 13)
     #expect(bar.reads == 6 && other.reads == 4)
 }
+
+@Test func aBatteryTellsItsWatts() {
+    let brick: [String: Any] = ["Watts": 96]
+    let charging = Power(["Voltage": 12800, "Amperage": 4200, "ExternalConnected": true, "AdapterDetails": brick, "PowerTelemetryData": ["SystemPowerIn": 68400]])
+    #expect(charging.facts == [Fact("充電", 54, unit: "W"), Fact("充電器", 96, unit: "W")])
+    // full: next to nothing goes into it, and what comes in is for the Mac. The -8 mA are written without a sign
+    let full = Power(["Voltage": 13281, "Amperage": NSNumber(value: UInt64(bitPattern: -8)), "ExternalConnected": true, "AdapterDetails": brick, "PowerTelemetryData": ["SystemPowerIn": 11428]])
+    #expect(full.facts == [Fact("供電", 11, unit: "W"), Fact("充電器", 96, unit: "W")])
+    // it works harder than the charger can give
+    let short = Power(["Voltage": 12000, "Amperage": NSNumber(value: UInt64(bitPattern: -3250)), "ExternalConnected": true, "AdapterDetails": ["Watts": 35], "PowerTelemetryData": ["SystemPowerIn": 32600, "SystemLoad": 71883]])
+    #expect(short.facts == [Fact("供電", 33, unit: "W"), Fact("電池補", 39, unit: "W"), Fact("充電器", 35, unit: "W")] && short.used == 71.883)
+    // unplugged, the controller still remembers the charger it had
+    let away = Power(["Voltage": 12000, "Amperage": NSNumber(value: UInt64(bitPattern: -700)), "ExternalConnected": false, "AdapterDetails": brick, "PowerTelemetryData": ["SystemPowerIn": 11428]])
+    #expect(away.facts == [Fact("用電", 8.4, unit: "W")] && away.taken == nil)
+    #expect(Power([:]).facts.isEmpty)
+}

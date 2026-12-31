@@ -55,6 +55,8 @@ public struct Fact: Equatable, Sendable {
 public struct Reading: Equatable, Sendable {
     public var value: Double?
     public var note = ""
+    /// What there is to add, on a line of its own.
+    public var more: [Fact] = []
     /// The parts of `whole`, and other facts about it.
     public var parts: [Fact] = []
     public var whole = 0.0

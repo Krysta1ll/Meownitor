@@ -161,6 +161,11 @@ fn panel(s: &mut Stage, o: &Overview, p: &Panel, r: Rect) {
                 s.t.write_to(&mut s.p, &format!("最高 {}", tell(high)), r.x + r.w - 52, y - 18, k.mute, 1);
             }
             if !p.parts.is_empty() && p.whole > 0.0 { y = parts(s, p, &tell, r, y, end + 16, shape == "split"); }
+            if !p.more.is_empty() && p.parts.is_empty() && r.y + r.h - y >= 18 {
+                let more = s.fit(&p.more, r.w, 1);
+                s.say(&more, r.x, y, k.ink, 1);
+                y += 20;
+            }
             let left = r.y + r.h - y;
             if shape == "course" && left >= 26 {
                 let least = p.least.unwrap_or(0.0);

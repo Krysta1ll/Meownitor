@@ -44,7 +44,7 @@ Mac 的系統監視器，[喵撲](https://github.com/Krysta1ll/Meowpuut)宇宙�
 需要 Rust 和 Xcode。
 
 ```bash
-bash scripts/bundle_app.sh             # 測試後做出 dist/Meownitor.app
+bash scripts/bundle_app.sh             # 測試後做出 .build/app/Meownitor.app
 bash scripts/bundle_app.sh --install   # 再裝到「應用程式」
 ```
 

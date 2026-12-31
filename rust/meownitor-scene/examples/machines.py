@@ -34,7 +34,7 @@ if len(nets) > 1:
     panels += [panel(f"net.{i}", n, "rate", 9 * M / (i + 1), course=course(wave(9 * M / (i + 1), 2 * M, 0)), ink="green") for i, n in enumerate(nets)]
 panels += [panel(f"disk.{i}", n, "bytes", (t - used) * G, shape="split", note="可用", whole=t * G, parts=[said("用了", "", used * G)], facts=[said("用了", f"{used} GB"), said("全部", f"{t} GB")], alarm=(t - used) < 50, opens="go:store") for i, (n, t, used) in enumerate(disks)]
 if battery:
-    panels += [panel("battery", "電池", "percent", 78, course=course(lambda i: 52 + i * .44), most=100, ink="green", note="充滿還要 48 分"), panel("warmth", "電池溫度", "celsius", 33.4, course=course(lambda i: 30 + i * .06, 8), least=10, most=50, ink="red")]
+    panels += [panel("battery", "電池", "percent", 78, course=course(lambda i: 52 + i * .44), most=100, ink="green", note="充滿還要 48 分", more="充電 54 W  充電器 96 W  33 °C"), panel("warmth", "電池溫度", "celsius", 33.4, course=course(lambda i: 30 + i * .06, 8), least=10, most=50, ink="red")]
 
 R = lambda id, name, kind, **k: dict(id=id, name=name, kind=kind, **k)
 L = lambda id, name, value, note='', red=False: dict(id=id, name=name, value=value, note=note, red=red)

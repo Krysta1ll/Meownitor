@@ -131,7 +131,7 @@ struct Ask {
                           alarm: limits.contains { ringing.contains($0.id) }, wide: tile?.wide ?? m.wide, high: tile?.high ?? m.high,
                           course: m.shape == .course ? history.course(m.id, count: 60, step: step, hold: max(8, 3 * max(m.every, Double(arrangement.pace))), now: Date().timeIntervalSince1970) : [],
                           least: m.least, most: m.most, limits: limits.map(\.limit),
-                          parts: r.parts.map(fact), whole: r.whole, facts: r.facts.map(fact), values: r.values, groups: r.groups.map(fact), rows: r.rows.map { Told.Fact(name: $0.name, value: $0.value, said: $0.said) }, opens: m.opens)
+                          parts: r.parts.map(fact), whole: r.whole, facts: r.facts.map(fact), values: r.values, groups: r.groups.map(fact), rows: r.rows.map { Told.Fact(name: $0.name, value: $0.value, said: $0.said) }, opens: m.opens, more: r.more.map { [$0.name, fact($0).said].filter { !$0.isEmpty }.joined(separator: " ") }.joined(separator: "  "))
     }
 
     // MARK: The overview, as the person wants it

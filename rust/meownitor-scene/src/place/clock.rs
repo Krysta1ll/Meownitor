@@ -16,14 +16,18 @@ pub const WIDE: i32 = 336;
 /// The foot of the house.
 const LEDGE: i32 = 294;
 
+/// At most this many of the things the person chose.
+const FACTS: usize = 8;
+
+/// How high they stand together: one that has more to say has a second line.
 fn facts(told: &Told) -> i32 {
-    told.clock.facts.len().min(8) as i32
+    told.clock.facts.iter().take(FACTS).map(|f| if f.more.is_empty() { 24 } else { 42 }).sum()
 }
 
 pub fn size(told: &Told) -> (i32, i32) {
     let top = if told.mood.alarm.is_some() { 34 } else { 0 };
     let n = told.programs.rows.len().min(5) as i32;
-    (WIDE, top + LEDGE + 30 + facts(told) * 24 + 10 + if n > 0 { n * 24 + 22 } else { 0 } + 54)
+    (WIDE, top + LEDGE + 30 + facts(told) + 10 + if n > 0 { n * 24 + 22 } else { 0 } + 54)
 }
 
 pub fn paint(s: &mut Stage, now: &mut Now) {
@@ -100,12 +104,12 @@ pub fn paint(s: &mut Stage, now: &mut Now) {
         r
     };
     if facts(told) > 0 {
-        let r = paper(s, y, facts(told) * 24 + 10);
-        for (i, f) in (0..facts(told)).zip(&told.clock.facts) {
-            let y = r.y + 10 + i * 24;
+        let r = paper(s, y, facts(told) + 10);
+        y = r.y + 10;
+        for f in told.clock.facts.iter().take(FACTS) {
             let figure = f.value.map_or("—".into(), |v| say(&f.unit, v, taste));
             let said = if f.note.is_empty() { figure.clone() } else { format!("{figure} {}", f.note) };
-            s.spot(format!("fact:{}", f.id), Kind::Text, Rect::new(r.x, y - 5, r.w, 24), f.name.clone(), said.clone());
+            s.spot(format!("fact:{}", f.id), Kind::Text, Rect::new(r.x, y - 5, r.w, if f.more.is_empty() { 24 } else { 42 }), f.name.clone(), format!("{said} {}", f.more).trim_end().to_owned());
             let name = s.fit(&f.name, 88, 1);
             s.say(&name, r.x + 12, y, k.ink, 1);
             let ink = if f.alarm { k.red } else { k.blue };
@@ -115,6 +119,12 @@ pub fn paint(s: &mut Stage, now: &mut Now) {
             let room = if part.is_some() { r.w - 204 } else { r.w - 118 };
             let said = if s.t.width(&said, 1) > room { s.fit(&figure, room, 1) } else { said };
             s.t.write_to(&mut s.p, &said, r.x + r.w - 12, y, if f.alarm { k.red_pen } else { k.ink }, 1);
+            if !f.more.is_empty() {
+                let more = s.fit(&f.more, r.w - 24, 1);
+                s.t.write_to(&mut s.p, &more, r.x + r.w - 12, y + 18, k.mute, 1);
+                y += 18;
+            }
+            y += 24;
         }
         y = r.y + r.h + 10;
     }

@@ -1,6 +1,6 @@
 [package]
 name = "meownitor_core"
-version = "2.0.1"
+version = "2.0.2"
 edition = "2021"
 description = "What Meownitor measures and reckons: programs, caches, the cloud ledger; and the scenes that show it"
 

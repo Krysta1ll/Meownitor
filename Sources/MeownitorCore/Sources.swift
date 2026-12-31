@@ -8,8 +8,9 @@ public actor Machine {
     private var sources: [(source: any Source, at: TimeInterval, last: [Taken])]
     private let programs = ProgramSource()
 
-    public init(_ sources: [any Source] = [ProcessorSource(), GraphicsSource(), MemorySource(), NetworkSource(), DiskSource(), DiskTrafficSource(), BatterySource(), WarmthSource(), HeatSource()]) {
-        self.sources = sources.map { ($0, -.infinity, []) }
+    public init(_ sources: [any Source]? = nil) {
+        let warmth = WarmthSource()
+        self.sources = (sources ?? [ProcessorSource(), GraphicsSource(), MemorySource(), NetworkSource(), DiskSource(), DiskTrafficSource(), BatterySource(warmth: warmth), warmth, HeatSource()]).map { ($0, -.infinity, []) }
     }
 
     /// `needed` are the measures somebody waits for while no window is open; the others are then only read often enough for their charts.
@@ -338,9 +339,44 @@ public final class DiskTrafficSource: Source {
 
 // MARK: Power and warmth
 
+/// What goes in and out, in watts, as the battery's own controller tells it; nil is what this Mac does not say.
+public struct Power: Equatable, Sendable {
+    /// From the charger into the Mac.
+    public var taken: Double?
+    /// Into the battery; below zero it is drawn from.
+    public var stored: Double?
+    /// What the whole Mac uses, wherever it comes from.
+    public var used: Double?
+    /// The most the charger can give.
+    public var charger: Double?
+
+    public init(_ battery: [String: Any]) {
+        func number(_ v: Any?) -> Double? { (v as? NSNumber).map { Double($0.int64Value) } }
+        let telling = battery["PowerTelemetryData"] as? [String: Any], adapter = battery["AdapterDetails"] as? [String: Any]
+        // what is below zero comes as a number without a sign
+        if let volts = number(battery["Voltage"]), let amperes = number(battery["Amperage"]) { stored = volts * amperes / 1e6 }
+        used = number(telling?["SystemLoad"]).map { $0 / 1000 }.flatMap { $0 > 0 ? $0 : nil }
+        guard battery["ExternalConnected"] as? Bool == true else { return }
+        taken = number(telling?["SystemPowerIn"]).map { $0 / 1000 }.flatMap { $0 > 0 ? $0 : nil }
+        charger = number(adapter?["Watts"]).flatMap { $0 > 0 ? $0 : nil }
+    }
+
+    /// The more telling first.
+    public var facts: [Fact] {
+        func watts(_ name: String, _ v: Double) -> Fact { Fact(name, v < 10 ? (v * 10).rounded() / 10 : v.rounded(), unit: "W") }
+        let into = stored ?? 0
+        let flow = if into >= 0.5 { [watts("充電", into)] } else {
+            // a charger too small for what the Mac does leaves the rest to the battery
+            [taken.map { watts("供電", $0) }, into <= -0.5 ? watts(taken == nil ? "用電" : "電池補", -into) : nil].compactMap { $0 }
+        }
+        return flow + (charger.map { [watts("充電器", $0)] } ?? [])
+    }
+}
+
 public final class BatterySource: Source {
-    public let every = 20.0
-    public init() {}
+    public let every = 10.0
+    private let warmth: WarmthSource?
+    public init(warmth: WarmthSource? = nil) { self.warmth = warmth }
 
     public func read(at now: TimeInterval) -> [Taken] {
         guard let info = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(), let list = IOPSCopyPowerSourcesList(info)?.takeRetainedValue() as? [CFTypeRef] else { return [] }
@@ -355,22 +391,27 @@ public final class BatterySource: Source {
             r.note = left > 0 && (charging || !plugged) ? (charging ? "充滿還要 " : "還能用 ") + RustCoreBridge.say(left, "minutes") : charging ? "充電中" : plugged ? "接著電" : "用電池"
             let internalOne = d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
             if internalOne {
+                r.more = inside.power.facts + (warmth?.hottest(["battery"]).map { [Fact("", $0.rounded(), unit: "celsius")] } ?? [])
                 r.facts = [inside.health.map { Fact("健康", $0, unit: "percent") }, inside.rounds.map { Fact("循環", said: "\($0) 次") }].compactMap { $0 }
             }
             let name = internalOne ? "電池" : d[kIOPSNameKey] as? String ?? "電源 \(i + 1)"
             out.append((Measure(i == 0 ? "battery" : "battery.\(i)", name, unit: "percent", most: 100, ink: "green", every: every), r))
         }
+        if let v = inside.power.used { out.append((Measure("power.mac", "整機用電", unit: "W", ink: "red", every: every), Reading(v))) }
+        if let v = inside.power.taken { out.append((Measure("power.in", "供電", unit: "W", ink: "gold", every: every, shown: false), Reading(v))) }
+        if let v = inside.power.stored { out.append((Measure("power.battery", "充電功率", unit: "W", least: nil, ink: "green", every: every, shown: false), Reading(v))) }
         return out
     }
 
     /// Newer systems keep these in a dictionary of their own.
-    private static func inside() -> (health: Double?, rounds: Int?) {
-        var out: (Double?, Int?) = (nil, nil)
+    private static func inside() -> (health: Double?, rounds: Int?, power: Power) {
+        var out: (Double?, Int?, Power) = (nil, nil, Power([:]))
         services("AppleSmartBattery") { s in
             let more = property(s, "BatteryData") as? [String: Any]
             func at(_ key: String) -> Double? { property(s, key) as? Double ?? more?[key] as? Double }
             if let design = at("DesignCapacity"), let now = at("NominalChargeCapacity") ?? at("AppleRawMaxCapacity"), design > 100, now > 100 { out.0 = min(100, now / design * 100) }
             out.1 = property(s, "CycleCount") as? Int
+            out.2 = Power(Dictionary(["Voltage", "Amperage", "ExternalConnected", "PowerTelemetryData", "AdapterDetails"].compactMap { k in property(s, k).map { (k, $0) } }) { a, _ in a })
         }
         return out
     }
@@ -398,13 +439,14 @@ public final class WarmthSource: Source {
         sensors = ((all(c)?.takeRetainedValue() as? [AnyObject]) ?? []).compactMap { s in (property(s, "Product" as CFString)?.takeRetainedValue() as? String).map { ($0, s) } }
     }
 
+    /// The hottest of the sensors whose names have one of these words.
+    func hottest(_ words: [String]) -> Double? {
+        guard let event, let value else { return nil }
+        return sensors.filter { s in words.contains { s.name.localizedCaseInsensitiveContains($0) } }
+            .compactMap { event($0.sensor, 15, 0, 0)?.takeRetainedValue() }.map { value($0, 15 << 16) }.filter { $0 > 0 && $0 < 130 }.max()
+    }
+
     public func read(at now: TimeInterval) -> [Taken] {
-        guard let event, let value else { return [] }
-        /// The hottest of the sensors whose names have one of these words.
-        func hottest(_ words: [String]) -> Double? {
-            sensors.filter { s in words.contains { s.name.localizedCaseInsensitiveContains($0) } }
-                .compactMap { event($0.sensor, 15, 0, 0)?.takeRetainedValue() }.map { value($0, 15 << 16) }.filter { $0 > 0 && $0 < 130 }.max()
-        }
         func one(_ id: String, _ name: String, _ words: [String], most: Double, shown: Bool) -> Taken? {
             hottest(words).map { (Measure(id, name, unit: "celsius", least: 0, most: most, ink: "red", every: every, shown: shown), Reading($0)) }
         }

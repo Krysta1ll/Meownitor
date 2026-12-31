@@ -7,7 +7,7 @@ enum Told {
     struct Panel: Encodable {
         var id = "", name = "", unit = "", shape = "course", ink = "", value: Double?, note = "", alarm = false, wide = 1, high = 1
         var course: [Double?] = [], least: Double?, most: Double?, limits: [Double] = []
-        var parts: [Fact] = [], whole = 0.0, facts: [Fact] = [], values: [Double] = [], groups: [Fact] = [], rows: [Fact] = [], opens = ""
+        var parts: [Fact] = [], whole = 0.0, facts: [Fact] = [], values: [Double] = [], groups: [Fact] = [], rows: [Fact] = [], opens = "", more = ""
     }
     struct Choice: Encodable { var id: String, name: String }
     struct Overview: Encodable { var about: String, panels: [Panel], spans: [String], span: Int, step: Int, taste: Taste, editing: Bool, others: [Choice] }

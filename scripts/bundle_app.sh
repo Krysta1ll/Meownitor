@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# bundle_app.sh [--install]: tests, builds and signs dist/Meownitor.app; with --install it also takes the place of the installed one.
+# bundle_app.sh [--install]: tests, builds and signs .build/app/Meownitor.app; with --install it also takes the place of the installed one.
 set -euo pipefail
 
 if [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
@@ -27,7 +27,7 @@ echo "=== 2. Building release binary ==="
 swift build -c release
 BIN_PATH="$ROOT_DIR/.build/release/Meownitor"
 
-APP_DIR="$ROOT_DIR/dist/Meownitor.app"
+APP_DIR="$ROOT_DIR/.build/app/Meownitor.app"
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$APP_DIR/Contents/PlugIns"
 
@@ -43,7 +43,7 @@ fi
 python3 "$ROOT_DIR/scripts/notices.py" "$APP_DIR/Contents/Resources/Licenses"
 
 echo "=== 3. Generating AppIcon.icns ==="
-ICONSET_DIR="$ROOT_DIR/dist/AppIcon.iconset"
+ICONSET_DIR="$ROOT_DIR/.build/app/AppIcon.iconset"
 rm -rf "$ICONSET_DIR"
 mkdir -p "$ICONSET_DIR"
 
@@ -79,9 +79,9 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0.1</string>
+    <string>2.0.2</string>
     <key>CFBundleVersion</key>
-    <string>4</string>
+    <string>5</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>LSUIElement</key>
@@ -143,9 +143,9 @@ cat > "$APPEX_DIR/Contents/Info.plist" <<'APPEXPLIST'
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0.1</string>
+    <string>2.0.2</string>
     <key>CFBundleVersion</key>
-    <string>3</string>
+    <string>4</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSExtension</key>
@@ -159,7 +159,7 @@ cat > "$APPEX_DIR/Contents/Info.plist" <<'APPEXPLIST'
 </plist>
 APPEXPLIST
 
-APPEX_ENT="$ROOT_DIR/dist/MeownitorFinderSync.entitlements"
+APPEX_ENT="$ROOT_DIR/.build/app/MeownitorFinderSync.entitlements"
 cat > "$APPEX_ENT" <<'ENT'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -199,7 +199,7 @@ for old in PulseMac Meownitor; do
     echo "In the Trash: $old.app"
 done
 cp -R "$APP_DIR" "/Applications/Meownitor.app"
-# the copy in dist would answer to the same name
+# the copy just built would answer to the same name
 pluginkit -r "$APP_DIR/Contents/PlugIns/MeownitorFinderSync.appex" || true
 pluginkit -a "/Applications/Meownitor.app/Contents/PlugIns/MeownitorFinderSync.appex" || true
 pluginkit -e use -i "app.meowpuut.meownitor.FinderSync" || true
