@@ -90,7 +90,9 @@ struct Ask {
     private func measure() async {
         let now = Date().timeIntervalSince1970
         let want = looks > 0 && looksAtPrograms
-        var taken = await machine.read(programs: want, needed: looks > 0 ? nil : Set(arrangement.bar + rules.filter(\.on).map(\.measure)), at: now)
+        let kept = Set(arrangement.bar + rules.filter(\.on).map(\.measure))
+        let chosen = kept.union(arrangement.clock + arrangement.island + [arrangement.course]).union(measures.isEmpty ? [] : tiles.map(\.id))
+        var taken = await machine.read(programs: want, needed: looks > 0 ? nil : kept, chosen: chosen, at: now)
         if want { programs = await machine.list() } else if !programs.isEmpty { programs = [] }
         taken += billing.taken + own.flatMap { ownTaken[$0.id] ?? [] }
         for (m, r) in taken where m.isFigure { if let v = r.value { history.add(m.id, v, at: now) } }

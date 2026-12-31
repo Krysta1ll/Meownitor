@@ -277,3 +277,28 @@ private final class Loose: UserDefaults, @unchecked Sendable {
     #expect(away.facts == [Fact("用電", 8.4, unit: "W")] && away.taken == nil)
     #expect(Power([:]).facts.isEmpty)
 }
+
+@Test func anOutageIsCountedOnceAndHasALength() {
+    var o = Outages()
+    func hear(_ yes: Bool, _ at: Double, _ day: String = "a") { o.hear(yes, at: at, day: day) }
+    hear(true, 0); hear(false, 10); hear(true, 20)
+    #expect(o.count == 0)   // one lost answer is none
+    hear(false, 30); hear(false, 40); hear(false, 50)
+    #expect(o.count == 1 && o.isOut && o.began == 30)
+    hear(true, 90)
+    #expect(o.count == 1 && !o.isOut && o.lasted == 60)
+    // the lid was closed over it: neither a new one nor hours of it
+    hear(false, 100); hear(false, 110); hear(false, 9000)
+    #expect(o.count == 2 && o.lasted == 10)
+    hear(false, 9010)
+    #expect(o.count == 3 && o.isOut)
+    hear(false, 9020, "b")
+    #expect(o.count == 1 && o.isOut)
+    hear(true, 9030, "b"); hear(true, 9040, "c")
+    #expect(o.count == 0)
+}
+
+@Test func theDayBeginsAtMidnightHere() {
+    let taipei = TimeZone(identifier: "Asia/Taipei")!   // 1767196800 is 2026-01-01 00:00 there and still 2025 in Greenwich
+    #expect(dayName(1_767_196_800, taipei) == "2026-01-01" && dayName(1_767_196_799, taipei) == "2025-12-31")
+}

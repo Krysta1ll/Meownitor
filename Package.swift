@@ -14,7 +14,8 @@ let package = Package(
         .target(
             name: "CMeownitor",
             path: "Sources/CMeownitor",
-            publicHeadersPath: "include"
+            publicHeadersPath: "include",
+            linkerSettings: [.linkedFramework("IOKit")]
         ),
         .target(
             name: "MeownitorCore",
@@ -26,6 +27,8 @@ let package = Package(
                 .linkedFramework("Security"),
                 .linkedFramework("CoreFoundation"),
                 .linkedFramework("SystemConfiguration"),
+                .linkedFramework("CoreWLAN"),
+                .linkedFramework("Network"),
                 .unsafeFlags([
                     "-L", "rust/meownitor-core/target/release",
                     "-lmeownitor_core"

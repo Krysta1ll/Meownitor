@@ -34,7 +34,12 @@ if len(nets) > 1:
     panels += [panel(f"net.{i}", n, "rate", 9 * M / (i + 1), course=course(wave(9 * M / (i + 1), 2 * M, 0)), ink="green") for i, n in enumerate(nets)]
 panels += [panel(f"disk.{i}", n, "bytes", (t - used) * G, shape="split", note="可用", whole=t * G, parts=[said("用了", "", used * G)], facts=[said("用了", f"{used} GB"), said("全部", f"{t} GB")], alarm=(t - used) < 50, opens="go:store") for i, (n, t, used) in enumerate(disks)]
 if battery:
-    panels += [panel("battery", "電池", "percent", 78, course=course(lambda i: 52 + i * .44), most=100, ink="green", note="充滿還要 48 分", more="充電 54 W  充電器 96 W  33 °C"), panel("warmth", "電池溫度", "celsius", 33.4, course=course(lambda i: 30 + i * .06, 8), least=10, most=50, ink="red")]
+    panels += [panel("battery", "電池", "percent", 78, course=course(lambda i: 52 + i * .44), most=100, ink="green", note="充滿還要 48 分", more="充電 54 W  充電器 96 W  33 °C"), panel("warmth", "電池溫度", "celsius", 33.4, course=course(lambda i: 30 + i * .06, 8), least=10, most=50, ink="red"),
+               panel("battery.health", "電池健康", "percent", 97, shape="split", note="正常", whole=100, parts=[said("還有", "", 97)], facts=[said("循環", "40 次"), said("容量", "6012 mAh")])]
+panels += [panel("power.mac", "整機用電", "W", 41.2, course=course(wave(38, 9, 4)), ink="red"),
+           panel("power.chip", "晶片用電", "W", 18.4, course=course(wave(17, 8, 3)), ink="red", more="處理器 14.2 W  顯示晶片 3.1 W"),
+           dict(panel("wifi.signal", "Wi-Fi 訊號", "dBm", -61, note="夠用", least=-90, most=-30, more="連線 573 Mbps  頻道 132  5 GHz"), course=[round(-61 + 4 * math.sin(i * .3), 1) for i in range(60)]),
+           panel("net.delay", "網路延遲", "ms", 58, course=course(wave(58, 9, 5)), ink="gold", note="今天斷線 1 次", more="上次 14:32  共 3 分")]
 
 R = lambda id, name, kind, **k: dict(id=id, name=name, kind=kind, **k)
 L = lambda id, name, value, note='', red=False: dict(id=id, name=name, value=value, note=note, red=red)

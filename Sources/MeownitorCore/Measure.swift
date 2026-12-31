@@ -78,6 +78,11 @@ public protocol Source: AnyObject {
     func read(at now: TimeInterval) -> [Taken]
 }
 
+/// One that does something for its reading which nobody wants done for nothing: it is told which measures are on show anywhere.
+public protocol ChosenSource: Source {
+    var chosen: Set<String> { get set }
+}
+
 /// Units as the person wants them.
 public struct Taste: Codable, Equatable, Sendable {
     public var bits = false

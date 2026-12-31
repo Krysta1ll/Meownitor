@@ -6,11 +6,17 @@
 
 A system monitor for the Mac, part of the world of [Meowpuut](https://github.com/Krysta1ll/Meowpuut). It lives in the menu bar; its window is a notice board with charts, and below it a village where each house is one job. Needs Apple silicon and macOS 14 or later. The interface is in Traditional Chinese.
 
-- Processor, cores, graphics, memory, network, disks, battery, temperatures and the busiest programs, over 2 minutes to 24 hours. You choose what is shown, in which order and how large.
+- Processor, cores, graphics, memory, network, Wi-Fi, delay and outages, disks, the battery and its health, watts of the Mac and its chip, temperatures and the busiest programs, over 2 minutes to 24 hours. You choose what is shown, in which order and how large.
 - Alerts on any measurement: above or below, for how long, and what happens then.
 - Your own measurements from a command, a JSON file or an address.
 - End programs, throw out caches and build folders, uninstall programs with what they leave behind, tidy Finder windows and the Dock.
 - What Google Cloud costs, from the billing export in BigQuery. Nothing is fetched until you connect it.
+
+## What it connects to
+
+While the delay of the net is on show (overview, menu bar, small window or alerts), it greets `captive.apple.com` now and then to take the time, and sends nothing; every Mac asks that address whether it is online. Take the panel away and it stops. The billing is only asked once you connect it, and an address of your own only once you add it. All else is read on this Mac.
+
+The watts of the chip and the temperatures come from interfaces Apple has not published; a Mac that does not tell them has no such panel.
 
 ## Build
 

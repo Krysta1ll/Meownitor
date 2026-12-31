@@ -10,16 +10,17 @@ public actor Machine {
 
     public init(_ sources: [any Source]? = nil) {
         let warmth = WarmthSource()
-        self.sources = (sources ?? [ProcessorSource(), GraphicsSource(), MemorySource(), NetworkSource(), DiskSource(), DiskTrafficSource(), BatterySource(warmth: warmth), warmth, HeatSource()]).map { ($0, -.infinity, []) }
+        self.sources = (sources ?? [ProcessorSource(), GraphicsSource(), MemorySource(), NetworkSource(), DiskSource(), DiskTrafficSource(), BatterySource(warmth: warmth), warmth, HeatSource(), ChipPowerSource(), WifiSource(), DelaySource()]).map { ($0, -.infinity, []) }
     }
 
     /// `needed` are the measures somebody waits for while no window is open; the others are then only read often enough for their charts.
     /// Nil: somebody looks, and all of them are needed.
-    public func read(programs wanted: Bool, needed: Set<String>? = nil, at now: TimeInterval) -> [Taken] {
+    public func read(programs wanted: Bool, needed: Set<String>? = nil, chosen: Set<String> = [], at now: TimeInterval) -> [Taken] {
         for i in sources.indices {
             let s = sources[i]
             let rest = needed.map { n in max(s.source.every * 2.5, s.last.contains { n.contains($0.measure.id) } ? 0 : Self.seldom) } ?? s.source.every
             guard now - s.at >= rest - 0.5 else { continue }
+            (s.source as? any ChosenSource)?.chosen = chosen
             sources[i].last = sources[i].source.read(at: now)
             sources[i].at = now
         }
@@ -59,6 +60,11 @@ private func services(_ kind: String, _ body: (io_registry_entry_t) -> Void) {
 
 private func property(_ of: io_registry_entry_t, _ key: String) -> Any? {
     IORegistryEntryCreateCFProperty(of, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue()
+}
+
+/// The day by the clock on the wall. ISO dates count in Greenwich unless they are told where they are.
+func dayName(_ at: TimeInterval, _ zone: TimeZone = .current) -> String {
+    Date(timeIntervalSince1970: at).formatted(Date.ISO8601FormatStyle(timeZone: zone).year().month().day())
 }
 
 // MARK: Processor
@@ -226,7 +232,7 @@ public final class NetworkSource: Source {
         let real = all.keys.filter { !$0.hasPrefix("utun") && !$0.hasPrefix("bridge") }
         let rates = real.compactMap(rate)
         let sum = real.reduce((0.0, 0.0)) { ($0.0 + Double(all[$1]!.0), $0.1 + Double(all[$1]!.1)) }
-        today.count(down: sum.0, up: sum.1, day: Date(timeIntervalSince1970: now).formatted(.iso8601.year().month().day().timeZone(separator: .omitted)), boot: boot)
+        today.count(down: sum.0, up: sum.1, day: dayName(now), boot: boot)
         if now - saved > 60, let data = try? JSONEncoder().encode(today) { store.set(data, forKey: Self.key); saved = now }
 
         var down = Reading(rates.isEmpty ? nil : rates.reduce(0) { $0 + $1.0 }), up = Reading(rates.isEmpty ? nil : rates.reduce(0) { $0 + $1.1 })
@@ -392,10 +398,16 @@ public final class BatterySource: Source {
             let internalOne = d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType
             if internalOne {
                 r.more = inside.power.facts + (warmth?.hottest(["battery"]).map { [Fact("", $0.rounded(), unit: "celsius")] } ?? [])
-                r.facts = [inside.health.map { Fact("健康", $0, unit: "percent") }, inside.rounds.map { Fact("循環", said: "\($0) 次") }].compactMap { $0 }
             }
             let name = internalOne ? "電池" : d[kIOPSNameKey] as? String ?? "電源 \(i + 1)"
             out.append((Measure(i == 0 ? "battery" : "battery.\(i)", name, unit: "percent", most: 100, ink: "green", every: every), r))
+        }
+        if let v = inside.health {
+            var r = Reading(v)
+            r.note = v >= 80 ? "正常" : "該換了"
+            (r.parts, r.whole) = ([Fact("還有", v, unit: "percent")], 100)
+            r.facts = [inside.rounds.map { Fact("循環", said: "\($0) 次") }, inside.holds.map { Fact("容量", $0, unit: "mAh") }].compactMap { $0 }
+            out.append((Measure("battery.health", "電池健康", unit: "percent", shape: .split, most: 100, ink: "green", every: every), r))
         }
         if let v = inside.power.used { out.append((Measure("power.mac", "整機用電", unit: "W", ink: "red", every: every), Reading(v))) }
         if let v = inside.power.taken { out.append((Measure("power.in", "供電", unit: "W", ink: "gold", every: every, shown: false), Reading(v))) }
@@ -404,14 +416,14 @@ public final class BatterySource: Source {
     }
 
     /// Newer systems keep these in a dictionary of their own.
-    private static func inside() -> (health: Double?, rounds: Int?, power: Power) {
-        var out: (Double?, Int?, Power) = (nil, nil, Power([:]))
+    private static func inside() -> (health: Double?, holds: Double?, rounds: Int?, power: Power) {
+        var out: (health: Double?, holds: Double?, rounds: Int?, power: Power) = (nil, nil, nil, Power([:]))
         services("AppleSmartBattery") { s in
             let more = property(s, "BatteryData") as? [String: Any]
             func at(_ key: String) -> Double? { property(s, key) as? Double ?? more?[key] as? Double }
-            if let design = at("DesignCapacity"), let now = at("NominalChargeCapacity") ?? at("AppleRawMaxCapacity"), design > 100, now > 100 { out.0 = min(100, now / design * 100) }
-            out.1 = property(s, "CycleCount") as? Int
-            out.2 = Power(Dictionary(["Voltage", "Amperage", "ExternalConnected", "PowerTelemetryData", "AdapterDetails"].compactMap { k in property(s, k).map { (k, $0) } }) { a, _ in a })
+            if let design = at("DesignCapacity"), let now = at("NominalChargeCapacity") ?? at("AppleRawMaxCapacity"), design > 100, now > 100 { out.holds = now; out.health = min(100, now / design * 100) }
+            out.rounds = property(s, "CycleCount") as? Int
+            out.power = Power(Dictionary(["Voltage", "Amperage", "ExternalConnected", "PowerTelemetryData", "AdapterDetails"].compactMap { k in property(s, k).map { (k, $0) } }) { a, _ in a })
         }
         return out
     }

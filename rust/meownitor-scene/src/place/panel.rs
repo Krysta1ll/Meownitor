@@ -12,7 +12,7 @@ use zijing_kit::{mix, Rect};
 
 /// The least a panel needs across and down.
 const WIDE: i32 = 250;
-const HIGH: i32 = 112;
+const HIGH: i32 = 114;
 
 /// Lays panels into a grid of `cols`, each into the first gap it fits; gives back where, and how many rows it takes.
 #[must_use]
