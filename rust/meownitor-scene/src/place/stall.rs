@@ -327,12 +327,8 @@ fn link(s: &mut Stage, now: &mut Now, b: &Bill, r: Rect) {
     button(s, "bill:find", Rect::new(r.x, r.y + 28, 104, 32), if b.busy == "尋找中" { "尋找中" } else { "自動尋找" }, b.tables.is_empty() && !b.changed);
     button(s, "bill:console", Rect::new(r.x + 114, r.y + 28, 126, 32), "Google Cloud", false);
     let mut y = r.y + 74;
-    let mut rest = b.found.as_str();
-    while !rest.is_empty() && y < r.y + 130 {
-        let mut n = rest.len();
-        while s.t.width(&rest[..n], 1) > r.w { n = rest[..n].char_indices().next_back().map_or(0, |(i, _)| i); }
-        s.say(&rest[..n], r.x, y, c.mute, 1);
-        rest = &rest[n..];
+    for line in crate::props::lines(&b.found, |part| s.t.width(part, 1) <= r.w).into_iter().take(4) {
+        s.say(line, r.x, y, c.mute, 1);
         y += 18;
     }
     let foot = r.y + r.h - 18 - b.options.len() as i32 * 36;

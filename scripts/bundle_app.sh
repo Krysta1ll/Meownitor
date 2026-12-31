@@ -39,6 +39,9 @@ if [ -d "$ROOT_DIR/Resources/Fonts" ]; then
     cp "$ROOT_DIR/Resources/Fonts/"* "$APP_DIR/Contents/Resources/Fonts/"
 fi
 
+# what the licences of the crates and fonts ask for
+python3 "$ROOT_DIR/scripts/notices.py" "$APP_DIR/Contents/Resources/Licenses"
+
 echo "=== 3. Generating AppIcon.icns ==="
 ICONSET_DIR="$ROOT_DIR/dist/AppIcon.iconset"
 rm -rf "$ICONSET_DIR"
@@ -76,7 +79,7 @@ cat > "$APP_DIR/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0.0</string>
+    <string>2.0.1</string>
     <key>CFBundleVersion</key>
     <string>4</string>
     <key>LSMinimumSystemVersion</key>
@@ -140,7 +143,7 @@ cat > "$APPEX_DIR/Contents/Info.plist" <<'APPEXPLIST'
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.0.0</string>
+    <string>2.0.1</string>
     <key>CFBundleVersion</key>
     <string>3</string>
     <key>LSMinimumSystemVersion</key>

@@ -420,3 +420,38 @@ pub fn icon(s: &mut Stage, now: &Now, key: &str, name: &str, x: i32, y: i32, k: 
     let first: String = name.chars().next().into_iter().collect();
     s.say_in(&first, Rect::new(x, y + 1, 16 * k, 16 * k), 0xFB_F3_DF, if k > 2 { 2 } else { 1 });
 }
+
+/// A text in lines that `fits`. A word in Latin letters stays whole, and no line begins with what closes the one before.
+pub fn lines(text: &str, mut fits: impl FnMut(&str) -> bool) -> Vec<&str> {
+    let word = |c: char| c.is_ascii_graphic() && !"()[]".contains(c);
+    let closes = |c: char| "，。、；：！？」』）】》…·".contains(c);
+    let mut out = Vec::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        let ends = rest.char_indices().skip(1).map(|(i, _)| i).chain([rest.len()]);
+        let most = ends.take_while(|&n| fits(&rest[..n])).last().unwrap_or_else(|| rest.chars().next().map_or(0, char::len_utf8));
+        let good = |n: usize| {
+            let (before, after) = (rest[..n].chars().next_back(), rest[n..].chars().next());
+            match (before, after) { (Some(a), Some(b)) => !(word(a) && word(b)) && !closes(b), _ => true }
+        };
+        // a word longer than a line is cut after all
+        let n = rest[..most].char_indices().map(|(i, _)| i).chain([most]).rev().find(|&n| n > 0 && good(n)).unwrap_or(most);
+        out.push(rest[..n].trim_end());
+        rest = rest[n..].trim_start();
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::lines;
+
+    #[test]
+    fn a_word_stays_whole_and_no_line_begins_with_a_closing_mark() {
+        let wide = |n: usize| move |t: &str| t.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum::<usize>() <= n;
+        assert_eq!(lines("先打開「匯出至 BigQuery」。", wide(18)), ["先打開「匯出至", "BigQuery」。"]);
+        assert_eq!(lines("一二三四。五", wide(8)), ["一二三", "四。五"]);
+        assert_eq!(lines("abcdefghij", wide(4)), ["abcd", "efgh", "ij"]);
+        assert!(lines("", wide(4)).is_empty());
+    }
+}

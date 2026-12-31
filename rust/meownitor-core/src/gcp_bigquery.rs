@@ -20,8 +20,11 @@ struct CachedToken {
 
 static TOKEN_CACHE: OnceLock<Mutex<Option<CachedToken>>> = OnceLock::new();
 
+/// With `native-tls` alone `ureq` has no HTTPS at all: the connector has to be given to it.
 fn http_agent() -> ureq::Agent {
+    let tls = native_tls::TlsConnector::new().expect("the system's own TLS");
     ureq::AgentBuilder::new()
+        .tls_connector(std::sync::Arc::new(tls))
         .timeout_connect(Duration::from_secs(8))
         .timeout_read(Duration::from_secs(20))
         .timeout_write(Duration::from_secs(10))
@@ -308,12 +311,15 @@ pub fn discover_billing_tables(config: &GcpConfig) -> DiscoverBqResult {
         project_ids.push(config.bq_project_id.trim().to_string());
     }
 
-    if let Ok(proj_json) = bq_get_json(
+    // What could not be asked is told, or it would look as if there were no table.
+    let mut refused: Vec<String> = Vec::new();
+    match bq_get_json(
         "https://bigquery.googleapis.com/bigquery/v2/projects?maxResults=30",
         &token,
         None,
     ) {
-        if let Some(arr) = proj_json.get("projects").and_then(|p| p.as_array()) {
+        Err(e) => refused.push(e),
+        Ok(proj_json) => if let Some(arr) = proj_json.get("projects").and_then(|p| p.as_array()) {
             for p in arr {
                 if let Some(id) = p.get("id").and_then(|x| x.as_str()) {
                     if !project_ids.iter().any(|existing| existing == id) {
@@ -329,8 +335,12 @@ pub fn discover_billing_tables(config: &GcpConfig) -> DiscoverBqResult {
         let ds_url = format!(
             "https://bigquery.googleapis.com/bigquery/v2/projects/{pid}/datasets?maxResults=30"
         );
-        let Ok(ds_json) = bq_get_json(&ds_url, &token, Some(&pid)) else {
-            continue;
+        let ds_json = match bq_get_json(&ds_url, &token, Some(&pid)) {
+            Ok(v) => v,
+            Err(e) => {
+                refused.push(e);
+                continue;
+            }
         };
         let Some(datasets) = ds_json.get("datasets").and_then(|d| d.as_array()) else {
             continue;
@@ -352,8 +362,12 @@ pub fn discover_billing_tables(config: &GcpConfig) -> DiscoverBqResult {
             let tb_url = format!(
                 "https://bigquery.googleapis.com/bigquery/v2/projects/{pid}/datasets/{dataset_id}/tables?maxResults=50"
             );
-            let Ok(tb_json) = bq_get_json(&tb_url, &token, Some(&pid)) else {
-                continue;
+            let tb_json = match bq_get_json(&tb_url, &token, Some(&pid)) {
+                Ok(v) => v,
+                Err(e) => {
+                    refused.push(e);
+                    continue;
+                }
             };
             let Some(tables) = tb_json.get("tables").and_then(|t| t.as_array()) else {
                 continue;
@@ -378,10 +392,12 @@ pub fn discover_billing_tables(config: &GcpConfig) -> DiscoverBqResult {
         }
     }
 
-    let err = if discovered.is_empty() {
-        Some("登入成功，但 BigQuery 裡沒有帳單表。先在 Google Cloud 的帳單頁打開「匯出至 BigQuery」。".to_string())
-    } else {
+    let err = if !discovered.is_empty() {
         None
+    } else if let Some(why) = refused.into_iter().next() {
+        Some(format!("登入成功，但有些地方查不到。{why}"))
+    } else {
+        Some("登入成功，但 BigQuery 裡沒有帳單表。先在 Google Cloud 的帳單頁打開「匯出至 BigQuery」。".to_string())
     };
 
     DiscoverBqResult {
@@ -565,4 +581,16 @@ fn parse_f64(v: &Option<String>) -> f64 {
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|n| n.is_finite())
         .unwrap_or(0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether HTTPS is spoken at all; nobody has to answer.
+    #[test]
+    fn the_agent_speaks_https() {
+        let e = http_agent().get("https://127.0.0.1:1/").call().unwrap_err();
+        assert_eq!(e.kind(), ureq::ErrorKind::ConnectionFailed, "{e}");
+    }
 }
